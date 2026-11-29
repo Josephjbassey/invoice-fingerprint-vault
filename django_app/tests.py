@@ -561,3 +561,24 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
         )
         self.assertEqual(resp_prot.status_code, 400)
         self.assertTrue(InvoiceVaultEntry.objects.filter(id=anchored.id).exists())
+
+    def test_email_registration_and_onboarding_card(self):
+        """Users can register with email+password and see the Adena wallet onboarding card."""
+        anon = Client()
+        resp = anon.post(
+            reverse("register"),
+            {
+                "email": "newfounder@acme.io",
+                "password1": "StrongVaultPass99!",
+                "password2": "StrongVaultPass99!",
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(resp.url, reverse("dashboard"))
+        self.assertTrue(User.objects.filter(email="newfounder@acme.io").exists())
+
+        dash = anon.get(reverse("dashboard"))
+        self.assertEqual(dash.status_code, 200)
+        self.assertContains(dash, "Set Up Your Non-Custodial Gno.land Wallet")
+        self.assertContains(dash, "https://adena.app")
+        self.assertContains(dash, "https://faucet.gno.land")

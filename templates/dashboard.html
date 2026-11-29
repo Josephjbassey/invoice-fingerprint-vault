@@ -37,6 +37,53 @@
         </div>
     </div>
 
+    <!-- Non-Custodial Wallet Onboarding Card (shown when no Adena wallet is linked yet) -->
+    {% if not connected_wallet %}
+    <div id="wallet-onboarding-card" class="glass-card rounded-2xl p-6 border border-amber-500/30 bg-amber-500/[0.04] space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+                <h2 class="text-sm font-bold text-white flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                    Set Up Your Non-Custodial Gno.land Wallet
+                </h2>
+                <p class="text-xs text-zinc-400 mt-1">
+                    You're signed in with your account. Link an Adena wallet to anchor invoices on-chain, accept terms, and settle in GNOT — we never store private keys on our server.
+                </p>
+            </div>
+            <button type="button" onclick="connectAdenaWallet()"
+                    class="shrink-0 inline-flex items-center px-4 py-2.5 text-xs font-bold rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 transition shadow-sm">
+                Link Adena Wallet
+            </button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <a href="https://adena.app" target="_blank" rel="noopener"
+               class="p-3 rounded-xl bg-black/30 border border-white/[0.08] hover:border-amber-400/50 transition flex items-center justify-between">
+                <div>
+                    <span class="text-[10px] font-mono uppercase text-amber-400 block">Step 1</span>
+                    <span class="font-semibold text-white">Install Adena Extension</span>
+                </div>
+                <span class="text-zinc-400">&nearr;</span>
+            </a>
+            <a href="https://faucet.gno.land" target="_blank" rel="noopener"
+               class="p-3 rounded-xl bg-black/30 border border-white/[0.08] hover:border-amber-400/50 transition flex items-center justify-between">
+                <div>
+                    <span class="text-[10px] font-mono uppercase text-amber-400 block">Step 2</span>
+                    <span class="font-semibold text-white">Get Free Testnet GNOT</span>
+                </div>
+                <span class="text-zinc-400">&nearr;</span>
+            </a>
+            <button type="button" onclick="connectAdenaWallet()"
+                    class="p-3 rounded-xl bg-black/30 border border-white/[0.08] hover:border-emerald-400/50 transition text-left flex items-center justify-between">
+                <div>
+                    <span class="text-[10px] font-mono uppercase text-emerald-400 block">Step 3</span>
+                    <span class="font-semibold text-white">Link Wallet to Account</span>
+                </div>
+                <span class="text-emerald-400">&rarr;</span>
+            </button>
+        </div>
+    </div>
+    {% endif %}
+
     <!-- Quick stats grid -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <div class="glass-card rounded-xl p-5 border border-white/[0.08]">

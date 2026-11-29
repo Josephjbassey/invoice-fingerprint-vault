@@ -14,7 +14,7 @@ from typing import Any
 from django.conf import settings
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
+from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.models import User
 from django.db.models import Q
 from django.http import HttpRequest, HttpResponse, JsonResponse
@@ -23,7 +23,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
 from .certificate import generate_audit_certificate_pdf
-from .forms import DocumentUploadForm, VerificationForm
+from .forms import DocumentUploadForm, EmailRegisterForm, VerificationForm
 from .gno_rpc import get_rpc_status, verify_fingerprint_onchain
 from .models import InvoiceVaultEntry
 
@@ -738,17 +738,17 @@ def api_sync_onchain(request: HttpRequest) -> JsonResponse:
 
 
 def register_view(request: HttpRequest) -> HttpResponse:
-    """User registration view with automatic session login."""
+    """User registration view supporting email + password with automatic session login."""
     if request.user.is_authenticated:
         return redirect("dashboard")
     if request.method == "POST":
-        form = UserCreationForm(request.POST)
+        form = EmailRegisterForm(request.POST)
         if form.is_valid():
             user = form.save()
             login(request, user)
             return redirect("dashboard")
     else:
-        form = UserCreationForm()
+        form = EmailRegisterForm()
     return render(request, "register.html", {"form": form})
 
 

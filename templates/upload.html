@@ -119,6 +119,10 @@
 
             <!-- Action buttons -->
             <div class="space-y-3 pt-2">
+                <div id="upload-adena-onboarding" class="hidden p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <span>No Adena wallet detected? Install <a href="https://adena.app" target="_blank" rel="noopener" class="underline font-semibold text-amber-400">Adena</a> &amp; get free GNOT from the <a href="https://faucet.gno.land" target="_blank" rel="noopener" class="underline font-semibold text-amber-400">Faucet</a>, or save a local draft below.</span>
+                </div>
+
                 <!-- Adena On-Chain Sign & Submit -->
                 <button type="button" id="adena-submit-btn" onclick="submitWithAdena()" 
                         class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-zinc-950 font-bold text-sm transition shadow-lg shadow-amber-500/20 flex items-center justify-center space-x-2">
@@ -197,6 +201,10 @@
 
     // Check for query parameters passed from landing page (?hash=...&name=...)
     window.addEventListener('DOMContentLoaded', () => {
+        if (!window.VaultWallet || !window.VaultWallet.isInstalled()) {
+            const onb = document.getElementById('upload-adena-onboarding');
+            if (onb) onb.classList.remove('hidden');
+        }
         const urlParams = new URLSearchParams(window.location.search);
         const qHash = urlParams.get('hash');
         const qName = urlParams.get('name');

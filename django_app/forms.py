@@ -2,6 +2,8 @@ import hashlib
 import re
 
 from django import forms
+from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.models import User
 
 HEX_SHA256_RE = re.compile(r"^[a-fA-F0-9]{64}$")
 
@@ -82,3 +84,28 @@ class VerificationForm(forms.Form):
                 hasher.update(chunk)
             cleaned_data["fingerprint"] = hasher.hexdigest()
         return cleaned_data
+
+
+class EmailRegisterForm(UserCreationForm):
+    """Allows non-Web3 users to register using email and password, then link Adena later."""
+
+    email = forms.EmailField(required=True)
+
+    class Meta(UserCreationForm.Meta):
+        model = User
+        fields = ("email",)
+
+    def clean_email(self):
+        email = (self.cleaned_data.get("email") or "").strip().lower()
+        if User.objects.filter(email__iexact=email).exists() or User.objects.filter(username__iexact=email).exists():
+            raise forms.ValidationError("An account with this email already exists.")
+        return email
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        email = (self.cleaned_data.get("email") or "").strip().lower()
+        user.email = email
+        user.username = email
+        if commit:
+            user.save()
+        return user
