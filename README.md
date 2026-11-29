@@ -213,7 +213,7 @@ make invoices
 ### Implemented Today
 - **In-App Wallet Inbox Badge & Toast:** Connecting an Adena wallet automatically checks `pending_received_count` and `pending_payment_count` for that `g1...` address, lighting up the navbar **Pending** pill and surfacing a toast notification linking straight to **Received Invoices**.
 - **1-Click Client Notification (`mailto:` & Review Link):** Every on-chain `ISSUED` invoice includes a **Notify Client** modal allowing the issuer to open their own email client pre-filled with the sign-in, verification, and fingerprint details (zero third-party email API needed) or copy the direct review link.
-- **Decentralized On-Chain Hydration:** `/dashboard/` queries `v2/vault:u/<address>` directly from Gno.land so issued and received agreements persist independently of the local database.
+- **Decentralized On-Chain Hydration:** `/dashboard/` queries `v3/vault:u/<address>` directly from Gno.land so issued and received agreements persist independently of the local database.
 
 ### Planned Enhancements (Future Work)
 - **Automated Event Indexer & SMTP Alerts:** Subscribe to `chain.Emit` events (`InvoiceIssued`, `InvoiceAccepted`, `InvoicePaid`) on `onyx-1` to dispatch automated email alerts via Django's built-in `send_mail` SMTP support.
