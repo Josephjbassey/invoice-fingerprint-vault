@@ -228,11 +228,23 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
 
     total_count = all_entries.count() + len(onchain_only_records)
 
+    viewer_wallets = {w.lower() for w in wallet_addrs if w}
+    if active_wallet:
+        viewer_wallets.add(active_wallet.lower())
+    entries_list = list(display_entries)
+    for entry in entries_list:
+        submitter_l = (entry.submitter_address or "").lower()
+        recipient_l = (entry.recipient_address or "").lower()
+        entry.viewer_is_issuer = bool(
+            entry.user_id == request.user.id or (submitter_l and submitter_l in viewer_wallets)
+        )
+        entry.viewer_is_recipient = bool(recipient_l and recipient_l in viewer_wallets)
+
     return render(
         request,
         "dashboard.html",
         {
-            "entries": display_entries,
+            "entries": entries_list,
             "issued_entries": issued_entries,
             "received_entries": received_entries,
             "onchain_only_records": onchain_only_records,

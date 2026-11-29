@@ -9,7 +9,7 @@ window.VaultWallet = {
         return typeof window.adena !== 'undefined';
     },
 
-    async connect() {
+    async connect(skipSessionSync = false) {
         if (!this.isInstalled()) {
             throw new Error("Adena wallet extension not detected. Please install Adena from https://adena.app");
         }
@@ -29,7 +29,9 @@ window.VaultWallet = {
                 if (addr) {
                     this.account = addr;
                     this.updateUI();
-                    this.syncWalletSession(addr);
+                    if (!skipSessionSync) {
+                        this.syncWalletSession(addr);
+                    }
                     return this.account;
                 }
             }
@@ -112,10 +114,11 @@ window.VaultWallet = {
     },
 
     async signInWithWallet() {
-        const addr = await this.connect();
+        // Skip background syncWalletSession() here so it does not race /api/wallet-nonce/ on a new session cookie
+        const addr = await this.connect(true);
         if (!addr) throw new Error("No address returned from Adena");
 
-        const nonceRes = await fetch('/api/wallet-nonce/');
+        const nonceRes = await fetch('/api/wallet-nonce/', { credentials: 'same-origin' });
         const nonceData = await nonceRes.json();
         const nonce = nonceData.nonce;
         if (!nonce) throw new Error("Failed to obtain login nonce");

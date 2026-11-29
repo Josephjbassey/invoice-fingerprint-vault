@@ -261,22 +261,24 @@
                                     Remove
                                 </button>
                                 {% else %}
-                                <!-- Bilateral Agreement Actions (on-chain entries only) -->
-                                {% if entry.recipient_address and entry.status == 'ISSUED' %}
-                                <button type="button" onclick="handleAcceptInvoice('{{ entry.fingerprint }}', this)"
-                                        class="px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-400 hover:bg-amber-300 text-zinc-950 transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
-                                    Accept Terms
-                                </button>
+                                <!-- Bilateral Agreement Actions (role-scoped, on-chain entries only) -->
+                                {% if entry.viewer_is_recipient and active_tab != 'issued' %}
+                                    {% if entry.recipient_address and entry.status == 'ISSUED' %}
+                                    <button type="button" onclick="handleAcceptInvoice('{{ entry.fingerprint }}', this)"
+                                            class="px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-400 hover:bg-amber-300 text-zinc-950 transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                                        Accept Terms
+                                    </button>
+                                    {% endif %}
+
+                                    {% if entry.recipient_address and entry.status == 'ACCEPTED' and entry.amount_ugnot > 0 %}
+                                    <button type="button" onclick="handlePayInvoice('{{ entry.fingerprint }}', '{{ entry.amount_ugnot }}', this)"
+                                            class="px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-400 hover:bg-emerald-300 text-zinc-950 transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                                        Pay {{ entry.amount_gnot_str }} GNOT
+                                    </button>
+                                    {% endif %}
                                 {% endif %}
 
-                                {% if entry.recipient_address and entry.status == 'ACCEPTED' and entry.amount_ugnot > 0 %}
-                                <button type="button" onclick="handlePayInvoice('{{ entry.fingerprint }}', '{{ entry.amount_ugnot }}', this)"
-                                        class="px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-400 hover:bg-emerald-300 text-zinc-950 transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
-                                    Pay {{ entry.amount_gnot_str }} GNOT
-                                </button>
-                                {% endif %}
-
-                                {% if entry.status == 'ISSUED' %}
+                                {% if entry.viewer_is_issuer and active_tab != 'received' and entry.status == 'ISSUED' %}
                                 <button type="button" onclick="openNotifyModal('{{ entry.document_name|escapejs }}', '{{ entry.fingerprint }}', '{{ entry.recipient_address|escapejs }}', '{{ entry.amount_gnot_str|escapejs }}')"
                                         class="px-2 py-1 rounded-lg text-[10px] font-semibold text-sky-300 hover:text-sky-200 bg-sky-500/10 border border-sky-500/30 transition" title="Email client or copy direct verification & acceptance link">
                                     Notify Client

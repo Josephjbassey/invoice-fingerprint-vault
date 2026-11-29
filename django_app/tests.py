@@ -796,3 +796,42 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
         self.assertEqual(dash.status_code, 200)
         self.assertContains(dash, "On-Chain Portfolio (Live from Gno.land)")
         self.assertContains(dash, "invoice_apex_design_101.pdf")
+
+    def test_dashboard_role_separation_issuer_vs_recipient(self):
+        """Issuer only sees Notify Client / Void; recipient only sees Accept Terms / Pay."""
+        from django_app.models import WalletLink
+
+        issuer_addr = "g1ryq6ldrlwtsvp0mhs5r8g7qflp2upe4lw57zk2"
+        recipient_addr = "g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6"
+        fp = "a" * 64
+        issuer_user = User.objects.create_user(username="issuer_role_test", password="pw")
+        recipient_user = User.objects.create_user(username="recipient_role_test", password="pw")
+        WalletLink.objects.create(user=issuer_user, wallet_address=issuer_addr)
+        WalletLink.objects.create(user=recipient_user, wallet_address=recipient_addr)
+
+        InvoiceVaultEntry.objects.create(
+            user=issuer_user,
+            fingerprint=fp,
+            document_name="role_check.pdf",
+            submitter_address=issuer_addr,
+            recipient_address=recipient_addr,
+            amount_ugnot=1_000_000,
+            tx_hash="B" * 64,
+            status="ISSUED",
+        )
+
+        # Issuer view: sees Notify Client & Void buttons, NOT Accept Terms
+        self.client.force_login(issuer_user)
+        issuer_resp = self.client.get(reverse("dashboard") + "?tab=issued")
+        self.assertEqual(issuer_resp.status_code, 200)
+        self.assertContains(issuer_resp, 'onclick="openNotifyModal(')
+        self.assertContains(issuer_resp, 'onclick="handleVoidInvoice(')
+        self.assertNotContains(issuer_resp, 'onclick="handleAcceptInvoice(')
+
+        # Recipient view: sees Accept Terms button, NOT Notify Client or Void
+        self.client.force_login(recipient_user)
+        rec_resp = self.client.get(reverse("dashboard") + "?tab=received")
+        self.assertEqual(rec_resp.status_code, 200)
+        self.assertContains(rec_resp, 'onclick="handleAcceptInvoice(')
+        self.assertNotContains(rec_resp, 'onclick="openNotifyModal(')
+        self.assertNotContains(rec_resp, 'onclick="handleVoidInvoice(')
