@@ -25,7 +25,7 @@ from django.views.decorators.csrf import csrf_exempt
 from .certificate import generate_audit_certificate_pdf
 from .forms import DocumentUploadForm, EmailRegisterForm, VerificationForm
 from .gno_rpc import get_rpc_status, verify_fingerprint_onchain
-from .models import InvoiceVaultEntry
+from .models import InvoiceVaultEntry, WalletLink
 
 logger = logging.getLogger(__name__)
 
@@ -134,7 +134,7 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
     Renders user's personal vault entries, testnet block height, and network status.
     Aggregates records tied to the authenticated user account and their connected Adena wallet address.
     """
-    wallet_addrs = set()
+    wallet_addrs = set(WalletLink.objects.filter(user=request.user).values_list("wallet_address", flat=True))
     if request.user.username.startswith("g1"):
         wallet_addrs.add(request.user.username)
 
@@ -186,8 +186,14 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
 
     rpc_status = get_rpc_status()
     total_count = all_entries.count()
+    linked_db_wallet = (
+        WalletLink.objects.filter(user=request.user).values_list("wallet_address", flat=True).first() or ""
+    )
     active_wallet = (
-        session_wallet or (request.user.username if request.user.username.startswith("g1") else "") or param_wallet
+        session_wallet
+        or linked_db_wallet
+        or (request.user.username if request.user.username.startswith("g1") else "")
+        or param_wallet
     )
 
     return render(
@@ -415,7 +421,14 @@ def api_wallet_login(request: HttpRequest) -> JsonResponse:
         if not address or not GNO_ADDRESS_RE.match(address):
             return JsonResponse({"error": "Invalid Gno testnet wallet address format"}, status=400)
 
-        user, _ = User.objects.get_or_create(username=address, defaults={"email": f"{address[:10]}@gno.vault"})
+        # Look up persistent wallet binding first so email+password users stay on the same account
+        existing_link = WalletLink.objects.filter(wallet_address__iexact=address).select_related("user").first()
+        if existing_link:
+            user = existing_link.user
+        else:
+            user, _ = User.objects.get_or_create(username=address, defaults={"email": f"{address[:10]}@gno.vault"})
+            WalletLink.objects.get_or_create(wallet_address=address, defaults={"user": user})
+
         login(request, user)
         request.session["connected_wallet"] = address
 
@@ -454,6 +467,27 @@ def api_wallet_connect(request: HttpRequest) -> JsonResponse:
 
         updated_count = 0
         if request.user.is_authenticated:
+            existing_link = WalletLink.objects.filter(wallet_address__iexact=address).select_related("user").first()
+            if existing_link and existing_link.user != request.user:
+                # If the existing link was an auto-created wallet-only placeholder user, merge it into this account
+                if existing_link.user.username == address:
+                    placeholder_user = existing_link.user
+                    for entry in InvoiceVaultEntry.objects.filter(user=placeholder_user):
+                        if not InvoiceVaultEntry.objects.filter(
+                            user=request.user, fingerprint=entry.fingerprint
+                        ).exists():
+                            entry.user = request.user
+                            entry.save(update_fields=["user"])
+                    existing_link.user = request.user
+                    existing_link.save(update_fields=["user"])
+                else:
+                    return JsonResponse(
+                        {"error": "This wallet address is already linked to another account."},
+                        status=409,
+                    )
+            elif not existing_link:
+                WalletLink.objects.create(user=request.user, wallet_address=address)
+
             updated_count = (
                 InvoiceVaultEntry.objects.filter(submitter_address=address)
                 .exclude(user=request.user)
@@ -557,9 +591,16 @@ def api_record_entry(request: HttpRequest) -> JsonResponse:
         active_user = request.user if request.user.is_authenticated else None
         if not active_user:
             if submitter and GNO_ADDRESS_RE.match(submitter):
-                active_user, _ = User.objects.get_or_create(
-                    username=submitter, defaults={"email": f"{submitter[:10]}@gno.vault"}
+                existing_link = (
+                    WalletLink.objects.filter(wallet_address__iexact=submitter).select_related("user").first()
                 )
+                if existing_link:
+                    active_user = existing_link.user
+                else:
+                    active_user, _ = User.objects.get_or_create(
+                        username=submitter, defaults={"email": f"{submitter[:10]}@gno.vault"}
+                    )
+                    WalletLink.objects.get_or_create(wallet_address=submitter, defaults={"user": active_user})
                 login(request, active_user)
             else:
                 return JsonResponse({"error": "Authentication required to register record"}, status=401)

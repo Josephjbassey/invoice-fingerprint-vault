@@ -41,3 +41,17 @@ class InvoiceVaultEntry(models.Model):
     @property
     def amount_gnot_float(self) -> float:
         return self.amount_ugnot / 1_000_000.0
+
+
+class WalletLink(models.Model):
+    """Persistent 1-to-many binding between a Django User and their linked Gno.land wallet address(es)."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="linked_wallets")
+    wallet_address = models.CharField(max_length=255, unique=True, db_index=True)
+    linked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-linked_at",)
+
+    def __str__(self):
+        return f"{self.user.username} <-> {self.wallet_address}"

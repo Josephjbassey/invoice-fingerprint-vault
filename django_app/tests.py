@@ -582,3 +582,62 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
         self.assertContains(dash, "Set Up Your Non-Custodial Gno.land Wallet")
         self.assertContains(dash, "https://adena.app")
         self.assertContains(dash, "https://faucet.gno.land")
+
+    def test_wallet_persistent_binding_between_email_and_adena(self):
+        """
+        Signing up with email+password and linking an Adena wallet must persist in WalletLink
+        so logging in later via EITHER email+password OR Adena Wallet lands on the exact same account and data.
+        """
+        from .models import WalletLink
+
+        email_client = Client()
+        email_client.post(
+            reverse("register"),
+            {
+                "email": "unified@acme.io",
+                "password1": "UnifiedPass99!",
+                "password2": "UnifiedPass99!",
+            },
+        )
+        email_user = User.objects.get(email="unified@acme.io")
+
+        # Create a draft while logged in via email
+        InvoiceVaultEntry.objects.create(
+            user=email_user,
+            document_name="email_created_draft.pdf",
+            fingerprint="6" * 64,
+            submitter_address="g1-pending-wallet",
+            status="LOCAL_DRAFT",
+        )
+
+        # Link Adena wallet to this email account
+        adena_wallet = "g1unified0000000000000000000000000000000"
+        link_resp = email_client.post(
+            reverse("api_wallet_connect"),
+            data={"address": adena_wallet},
+            content_type="application/json",
+        )
+        self.assertEqual(link_resp.status_code, 200)
+        self.assertTrue(WalletLink.objects.filter(user=email_user, wallet_address=adena_wallet).exists())
+
+        # Log out, then log back in using Adena wallet ONLY
+        email_client.logout()
+        w_resp = email_client.post(
+            reverse("api_wallet_login"),
+            data={"address": adena_wallet},
+            content_type="application/json",
+        )
+        self.assertEqual(w_resp.status_code, 200)
+
+        # Must land on the SAME email_user and see the email-created draft!
+        dash_via_wallet = email_client.get(reverse("dashboard"))
+        self.assertEqual(dash_via_wallet.status_code, 200)
+        self.assertContains(dash_via_wallet, "email_created_draft.pdf")
+        self.assertNotContains(dash_via_wallet, "Set Up Your Non-Custodial Gno.land Wallet")
+
+        # Log out, then log back in with email+password: wallet link must still be remembered
+        email_client.logout()
+        email_client.login(username="unified@acme.io", password="UnifiedPass99!")
+        dash_via_email = email_client.get(reverse("dashboard"))
+        self.assertEqual(dash_via_email.status_code, 200)
+        self.assertNotContains(dash_via_email, "Set Up Your Non-Custodial Gno.land Wallet")

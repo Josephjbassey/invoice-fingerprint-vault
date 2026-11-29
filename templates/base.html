@@ -126,7 +126,7 @@
                 </a>
 
                 <!-- Adena Connect Button -->
-                {% with active_addr=request.session.connected_wallet|default:"" %}
+                {% with active_addr=linked_wallet_address %}
                 {% if active_addr %}
                 <button type="button" onclick="connectAdenaWallet()" class="wallet-connect-btn inline-flex items-center px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-zinc-800 border border-emerald-500/40 text-emerald-400 transition shadow-sm active:scale-95">
                     <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 mr-2"></span>
