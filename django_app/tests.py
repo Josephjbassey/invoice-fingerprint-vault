@@ -183,6 +183,46 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
         self.assertEqual(data.get("redirect"), "/dashboard/")
         self.assertTrue(User.objects.filter(username=valid_gno_addr).exists())
 
+    def test_wallet_login_adena_sign_arbitrary_adr036(self):
+        """Verifies Adena SignArbitrary ADR-036 signDoc where nonce is base64-encoded inside msgs[0].value.data."""
+        import base64
+        import hashlib
+
+        import ecdsa
+        from ecdsa.util import sigencode_string
+
+        from django_app.crypto_auth import pubkey_to_gno_address
+
+        anon_client = Client()
+        sk = ecdsa.SigningKey.generate(curve=ecdsa.SECP256k1)
+        pub_compressed = sk.verifying_key.to_string("compressed")
+        addr = pubkey_to_gno_address(pub_compressed)
+        nonce = anon_client.get(reverse("api_wallet_nonce")).json()["nonce"]
+        auth_msg = f"Invoice Fingerprint Vault Sign-In\nDomain: testserver\nNonce: {nonce}"
+        sign_doc = {
+            "chain_id": "onyx-1",
+            "account_number": "0",
+            "sequence": "0",
+            "fee": {"amount": [], "gas": "0"},
+            "msgs": [{"type": "sign/MsgSignData", "value": {"signer": addr, "data": base64.b64encode(auth_msg.encode()).decode()}}],
+            "memo": "",
+        }
+        canonical = json.dumps(sign_doc, separators=(",", ":"), sort_keys=True).encode("utf-8")
+        sig = sk.sign_deterministic(canonical, hashfunc=hashlib.sha256, sigencode=sigencode_string)
+        resp = anon_client.post(
+            reverse("api_wallet_login"),
+            data={
+                "address": addr,
+                "nonce": nonce,
+                "pub_key": base64.b64encode(pub_compressed).decode(),
+                "signature": base64.b64encode(sig).decode(),
+                "sign_doc": sign_doc,
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.json().get("success"))
+
     def test_wallet_login_rejects_unsigned_request(self):
         """Rejects wallet login attempts without a valid signed nonce."""
         anon_client = Client()

@@ -90,7 +90,21 @@ def verify_wallet_signature(
                 canonical_bytes = sign_doc.encode("utf-8")
             else:
                 canonical_bytes = json.dumps(sign_doc, separators=(",", ":"), sort_keys=True).encode("utf-8")
-            if nonce.encode("utf-8") not in canonical_bytes:
+
+            nonce_bytes = nonce.encode("utf-8")
+            nonce_bound = nonce_bytes in canonical_bytes
+            if not nonce_bound and isinstance(sign_doc, dict):
+                # Adena SignArbitrary wraps authMsg as base64 inside msgs[0].value.data (ADR-036)
+                for msg in sign_doc.get("msgs") or []:
+                    if isinstance(msg, dict) and msg.get("type") == "sign/MsgSignData":
+                        raw_data_b64 = (msg.get("value") or {}).get("data") or ""
+                        try:
+                            if nonce_bytes in base64.b64decode(raw_data_b64):
+                                nonce_bound = True
+                                break
+                        except Exception:
+                            pass
+            if not nonce_bound:
                 return False
             digest = hashlib.sha256(canonical_bytes).digest()
         else:

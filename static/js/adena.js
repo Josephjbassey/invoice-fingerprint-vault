@@ -137,8 +137,11 @@ window.VaultWallet = {
         };
 
         let signRes = null;
-        if (typeof window.adena.SignAmino === 'function') {
-            signRes = await window.adena.SignAmino({ signDoc });
+        if (typeof window.adena.SignArbitrary === 'function') {
+            signRes = await window.adena.SignArbitrary({
+                signer: addr,
+                data: authMsg,
+            });
         } else if (typeof window.adena.SignTx === 'function') {
             signRes = await window.adena.SignTx({
                 messages: [{
@@ -151,12 +154,12 @@ window.VaultWallet = {
                         args: ["0".repeat(64)],
                     }
                 }],
-                gasFee: 0,
-                gasWanted: 1,
+                gasFee: 1000000,
+                gasWanted: 1000000,
                 memo: nonce,
             });
         } else {
-            throw new Error("Adena wallet signing API (SignAmino/SignTx) not available");
+            throw new Error("Adena wallet signing API (SignArbitrary/SignTx) not available");
         }
 
         if (!signRes || signRes.status === 'failure' || (typeof signRes.code === 'number' && signRes.code !== 0)) {
@@ -164,8 +167,15 @@ window.VaultWallet = {
         }
 
         const sigObj = (signRes.data && signRes.data.signature) || signRes.signature || {};
-        const pubKey = (sigObj.pub_key && sigObj.pub_key.value) || (signRes.data && signRes.data.pubKey) || "";
-        const signature = (typeof sigObj === 'string' ? sigObj : sigObj.signature) || (signRes.data && signRes.data.signatureValue) || "";
+        const pubKey =
+            (sigObj.pubKey && sigObj.pubKey.value) ||
+            (sigObj.pub_key && sigObj.pub_key.value) ||
+            (signRes.data && signRes.data.pubKey) ||
+            "";
+        const signature =
+            (typeof sigObj === 'string' ? sigObj : sigObj.signature) ||
+            (signRes.data && signRes.data.signatureValue) ||
+            "";
         const signedDoc = (signRes.data && signRes.data.signed) || signDoc;
 
         const nextParam = new URLSearchParams(window.location.search).get('next');
