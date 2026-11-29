@@ -149,6 +149,8 @@ make format
 
 ## ☁️ Deployment on Render
 
+**Live Demo:** [https://invoice-fingerprint-vault.onrender.com/](https://invoice-fingerprint-vault.onrender.com/)
+
 This project is pre-configured for seamless 1-click deployment on [Render](https://render.com).
 
 ### Option A: Automatic via Blueprint (`render.yaml`)
@@ -202,6 +204,18 @@ Generate or refresh sample assets at any time with:
 ```bash
 make invoices
 ```
+
+---
+
+## 🔔 Notifications & Future Work
+
+### Current Discovery Flow
+- **Wallet-Connected Dashboard:** When a recipient connects their Adena wallet, the **Received Invoices** tab surfaces all pending agreements indexed to their `g1...` address (backed by the realm's `byRecipient` AVL tree and local index).
+- **Direct Share:** Issuers share the one-click verification URL (`/verify/?hash=<sha256>`) or the generated **PDF Audit Certificate** (with embedded QR code) via their existing communication channel.
+
+### Planned Enhancements (Future Work)
+- **Wallet-Native Alerts:** Surface an unread pending-invoice badge/toast automatically upon Adena wallet connection, paired with an on-chain event listener subscribing to `chain.Emit` events (`InvoiceIssued`, `InvoiceAccepted`, `InvoicePaid`) on `onyx-1`.
+- **Standard SMTP Email Notifications (No Resend Required):** Trigger optional email alerts using Django's built-in `django.core.mail.send_mail` over standard SMTP (compatible with Gmail App Passwords, Brevo, Zoho, or self-hosted SMTP relays via `EMAIL_HOST` env vars), alongside a zero-config `mailto:` share button after anchoring.
 
 ---
 
