@@ -345,6 +345,60 @@
         {% endif %}
     </div>
 
+    {% if onchain_only_records %}
+    <!-- Decentralized On-Chain Ledger (Auto-hydrated directly from Gno.land AVL Trees) -->
+    <div class="glass-card rounded-2xl border border-emerald-500/20 overflow-hidden shadow-2xl">
+        <div class="p-5 border-b border-white/[0.08] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 bg-emerald-500/[0.03]">
+            <div>
+                <h2 class="text-sm font-semibold text-emerald-400 uppercase tracking-wider flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    On-Chain Portfolio (Live from Gno.land)
+                </h2>
+                <p class="text-xs text-zinc-400 mt-0.5">Pulled directly from <span class="font-mono text-zinc-300">{{ realm_path }}:u/{{ connected_wallet|slice:":8" }}...</span> — persists independently of the local database.</p>
+            </div>
+            <a href="https://onyx.testnets.gno.land/r/{{ realm_path|slice:'9:' }}:u/{{ connected_wallet }}" target="_blank"
+               class="text-xs font-mono text-emerald-400 hover:underline shrink-0">
+                View on GnoWeb &nearr;
+            </a>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-zinc-300">
+                <thead class="text-[11px] text-zinc-400 uppercase bg-black/40 border-b border-white/[0.08]">
+                    <tr>
+                        <th class="px-5 py-3 font-semibold tracking-wider">Document</th>
+                        <th class="px-5 py-3 font-semibold tracking-wider">Role</th>
+                        <th class="px-5 py-3 font-semibold tracking-wider">Hash Prefix</th>
+                        <th class="px-5 py-3 font-semibold tracking-wider">Amount</th>
+                        <th class="px-5 py-3 font-semibold tracking-wider">On-Chain Status</th>
+                        <th class="px-5 py-3 font-semibold tracking-wider text-right">Sync</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-white/[0.06]">
+                    {% for item in onchain_only_records %}
+                    <tr class="hover:bg-white/[0.02] transition">
+                        <td class="px-5 py-3.5 font-medium text-white">{{ item.document_name }}</td>
+                        <td class="px-5 py-3.5 uppercase text-[10px] font-mono text-zinc-400">{{ item.role }}</td>
+                        <td class="px-5 py-3.5 font-mono text-amber-400">{{ item.fingerprint_prefix }}...</td>
+                        <td class="px-5 py-3.5 font-mono text-emerald-400">{{ item.amount }}</td>
+                        <td class="px-5 py-3.5">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                                {{ item.status }}
+                            </span>
+                        </td>
+                        <td class="px-5 py-3.5 text-right">
+                            <button type="button" onclick="openSyncModal()"
+                                    class="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-surface hover:bg-elevated text-amber-400 border border-amber-500/30 transition">
+                                Import Full Hash
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
 </div>
 
 <!-- Sync On-Chain Proof Modal -->

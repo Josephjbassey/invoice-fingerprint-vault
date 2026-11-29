@@ -131,3 +131,50 @@ def verify_fingerprint_onchain(fingerprint: str) -> dict[str, Any]:
         "source": "Gno.land Testnet (onyx-1)",
         "details": res.get("error", "Could not query testnet RPC"),
     }
+
+
+def fetch_wallet_portfolio_onchain(address: str) -> dict[str, list[dict[str, str]]]:
+    """
+    Queries Gno.land vm/qrender("u/<address>") to pull all issued and received invoices
+    directly from the on-chain AVL trees, ensuring decentralized persistence even if local DB is empty.
+    """
+    result: dict[str, list[dict[str, str]]] = {"issued": [], "received": []}
+    clean_addr = (address or "").strip()
+    if not clean_addr.startswith("g1"):
+        return result
+
+    res = query_realm_render(f"u/{clean_addr}")
+    if not res.get("success"):
+        return result
+
+    output = res.get("output", "")
+    section = None
+    for line in output.splitlines():
+        s = line.strip()
+        if s.startswith("### Issued Invoices"):
+            section = "issued"
+            continue
+        if s.startswith("### Invoices Received"):
+            section = "received"
+            continue
+        if not section or not s.startswith("|") or s.startswith("| Document") or s.startswith("| :---"):
+            continue
+        cols = [c.strip() for c in s.strip("|").split("|")]
+        if len(cols) >= 6:
+            fp_prefix = cols[1].replace("`", "").replace("...", "").strip()
+            counterparty = cols[2].replace("`", "").strip()
+            amount = cols[3].strip()
+            status = cols[4].replace("*", "").strip()
+            timestamp = cols[5].strip()
+            result[section].append(
+                {
+                    "document_name": cols[0],
+                    "fingerprint_prefix": fp_prefix,
+                    "counterparty": counterparty,
+                    "amount": amount,
+                    "status": status,
+                    "timestamp": timestamp,
+                    "role": section,
+                }
+            )
+    return result

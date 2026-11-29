@@ -266,9 +266,17 @@
                 window.open("https://adena.app", "_blank");
                 return;
             }
+            const isAuthenticated = {{ user.is_authenticated|yesno:"true,false" }};
             try {
+                if (!isAuthenticated) {
+                    await window.VaultWallet.signInWithWallet();
+                    return;
+                }
                 const addr = await window.VaultWallet.connect();
                 showToast("Connected Adena: " + addr.slice(0, 6) + "..." + addr.slice(-4));
+                if (window.location.pathname === '/dashboard/') {
+                    setTimeout(() => window.location.reload(), 600);
+                }
             } catch (err) {
                 alert("Adena Connection failed: " + (err.message || err));
             }

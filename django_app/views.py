@@ -24,7 +24,7 @@ from django.views.decorators.csrf import csrf_exempt
 
 from .certificate import generate_audit_certificate_pdf
 from .forms import DocumentUploadForm, EmailRegisterForm, VerificationForm
-from .gno_rpc import get_rpc_status, verify_fingerprint_onchain
+from .gno_rpc import fetch_wallet_portfolio_onchain, get_rpc_status, verify_fingerprint_onchain
 from .models import InvoiceVaultEntry, WalletLink
 
 logger = logging.getLogger(__name__)
@@ -185,7 +185,6 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
         active_tab = "all"
 
     rpc_status = get_rpc_status()
-    total_count = all_entries.count()
     linked_db_wallet = (
         WalletLink.objects.filter(user=request.user).values_list("wallet_address", flat=True).first() or ""
     )
@@ -196,6 +195,29 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
         or param_wallet
     )
 
+    # Decentralized hydration: pull live portfolio from Gno.land AVL trees (u/<address>)
+    onchain_only_records = []
+    if active_wallet and active_wallet.startswith("g1"):
+        portfolio = fetch_wallet_portfolio_onchain(active_wallet)
+        onchain_items = portfolio.get("issued", []) + portfolio.get("received", [])
+        if onchain_items:
+            local_by_prefix = {e.fingerprint[:12]: e for e in all_entries}
+            for item in onchain_items:
+                prefix = item["fingerprint_prefix"]
+                local_match = local_by_prefix.get(prefix)
+                if local_match:
+                    onchain_status = item["status"]
+                    if (
+                        onchain_status in {"ISSUED", "ACCEPTED", "PAID", "VOIDED", "DISPUTED"}
+                        and local_match.status != onchain_status
+                    ):
+                        local_match.status = onchain_status
+                        local_match.save(update_fields=["status"])
+                else:
+                    onchain_only_records.append(item)
+
+    total_count = all_entries.count() + len(onchain_only_records)
+
     return render(
         request,
         "dashboard.html",
@@ -203,6 +225,7 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
             "entries": display_entries,
             "issued_entries": issued_entries,
             "received_entries": received_entries,
+            "onchain_only_records": onchain_only_records,
             "rpc_status": rpc_status,
             "total_count": total_count,
             "realm_path": settings.GNO_REALM_PATH,

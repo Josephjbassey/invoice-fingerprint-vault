@@ -641,3 +641,20 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
         dash_via_email = email_client.get(reverse("dashboard"))
         self.assertEqual(dash_via_email.status_code, 200)
         self.assertNotContains(dash_via_email, "Set Up Your Non-Custodial Gno.land Wallet")
+
+    def test_decentralized_onchain_dashboard_hydration(self):
+        """Even with an empty local DB, logging in with a wallet pulls live records from Gno.land u/<addr>."""
+        deployer_addr = "g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6"
+        w_client = Client()
+        resp_login = w_client.post(
+            reverse("api_wallet_login"),
+            data={"address": deployer_addr},
+            content_type="application/json",
+        )
+        self.assertEqual(resp_login.status_code, 200)
+
+        # Dashboard should hydrate the 3 sample invoices directly from v2/vault on onyx-1
+        dash = w_client.get(reverse("dashboard"))
+        self.assertEqual(dash.status_code, 200)
+        self.assertContains(dash, "On-Chain Portfolio (Live from Gno.land)")
+        self.assertContains(dash, "invoice_apex_design_101.pdf")
