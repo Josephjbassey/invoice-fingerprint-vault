@@ -29,8 +29,10 @@ def generate_audit_certificate_pdf(entry: Any, verification_url: str, gnoscan_ur
     c.setFillColor(colors.HexColor("#111827"))
     c.roundRect(30, height - 120, width - 60, 90, 8, fill=1, stroke=0)
 
-    # Top accent line (Emerald green)
-    c.setStrokeColor(colors.HexColor("#10B981"))
+    is_anchored = bool(getattr(entry, "tx_hash", "")) and (getattr(entry, "status", "") != "LOCAL_DRAFT")
+
+    # Top accent line (Emerald green if anchored, Amber if local draft)
+    c.setStrokeColor(colors.HexColor("#10B981") if is_anchored else colors.HexColor("#F59E0B"))
     c.setLineWidth(3)
     c.line(30, height - 30, width - 30, height - 30)
 
@@ -39,9 +41,15 @@ def generate_audit_certificate_pdf(entry: Any, verification_url: str, gnoscan_ur
     c.setFont("Helvetica-Bold", 18)
     c.drawString(50, height - 60, "INVOICE FINGERPRINT VAULT")
 
-    c.setFillColor(colors.HexColor("#10B981"))
+    c.setFillColor(colors.HexColor("#10B981") if is_anchored else colors.HexColor("#F59E0B"))
     c.setFont("Helvetica-Bold", 10)
-    c.drawString(50, height - 76, "GNO.LAND ON-CHAIN PROOF-OF-EXISTENCE & SETTLEMENT PROTOCOL")
+    c.drawString(
+        50,
+        height - 76,
+        "GNO.LAND ON-CHAIN PROOF-OF-EXISTENCE & SETTLEMENT PROTOCOL"
+        if is_anchored
+        else "UNANCHORED LOCAL DRAFT — NOT YET COMMITTED TO GNO.LAND",
+    )
 
     c.setFillColor(colors.HexColor("#94A3B8"))
     c.setFont("Helvetica", 9)
@@ -56,10 +64,10 @@ def generate_audit_certificate_pdf(entry: Any, verification_url: str, gnoscan_ur
     c.roundRect(30, panel_y, width - 60, panel_h, 8, fill=1, stroke=1)
 
     # Status Pill Banner
-    status_text = (getattr(entry, "status", None) or "VALID ON-CHAIN").upper()
-    c.setFillColor(colors.HexColor("#064E3B"))
-    c.roundRect(50, panel_y + panel_h - 40, 160, 24, 6, fill=1, stroke=0)
-    c.setFillColor(colors.HexColor("#34D399"))
+    status_text = (getattr(entry, "status", None) or "ISSUED").upper() if is_anchored else "UNANCHORED LOCAL DRAFT"
+    c.setFillColor(colors.HexColor("#064E3B") if is_anchored else colors.HexColor("#78350F"))
+    c.roundRect(50, panel_y + panel_h - 40, 210 if not is_anchored else 160, 24, 6, fill=1, stroke=0)
+    c.setFillColor(colors.HexColor("#34D399") if is_anchored else colors.HexColor("#FBBF24"))
     c.setFont("Helvetica-Bold", 9)
     c.drawString(65, panel_y + panel_h - 26, f"STATUS: {status_text}")
 
@@ -71,8 +79,8 @@ def generate_audit_certificate_pdf(entry: Any, verification_url: str, gnoscan_ur
         ("Designated Client", getattr(entry, "recipient_address", None) or "Public / Unrestricted"),
         ("Invoice Value", getattr(entry, "amount_gnot_str", "0.00 GNOT")),
         ("Committed Date (UTC)", entry.created_at.strftime("%Y-%m-%d %H:%M:%S UTC")),
-        ("Realm Contract", "gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v2/vault"),
-        ("Transaction Hash", entry.tx_hash or "Broadcasted via CometBFT ABCI"),
+        ("Realm Contract", "gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v3/vault"),
+        ("Transaction Hash", entry.tx_hash or "Unanchored Local Draft (No On-Chain Tx)"),
     ]
 
     y_pos = panel_y + panel_h - 65
@@ -131,7 +139,7 @@ def generate_audit_certificate_pdf(entry: Any, verification_url: str, gnoscan_ur
     wallet_target = getattr(entry, "recipient_address", None) or getattr(entry, "submitter_address", None)
     if wallet_target:
         wallet_check_url = (
-            f"https://gnoscan.io/realms/gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v2/vault:u/{wallet_target}"
+            f"https://onyx.testnets.gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v3/vault:u/{wallet_target}"
         )
         c.setFillColor(colors.HexColor("#34D399"))
         c.drawString(160, box_y + 14, f"Check Wallet:  {wallet_check_url[:58]}...")

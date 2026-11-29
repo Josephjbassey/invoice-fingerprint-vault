@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token }}">
     <title>{% block title %}Invoice Fingerprint Vault — Decentralized Proof-of-Existence on Gno.land{% endblock %}</title>
     <!-- Favicon & Touch Icons -->
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
@@ -14,7 +15,7 @@
 
     <!-- Open Graph & Meta Cards -->
     <meta property="og:title" content="Invoice Fingerprint Vault — Decentralized Proof-of-Existence on Gno.land">
-    <meta property="og:description" content="Anchor cryptographic SHA-256 digests of invoices, contracts, and receipts into Gno's persistent AVL tree. 100% Zero-Knowledge.">
+    <meta property="og:description" content="Anchor cryptographic SHA-256 digests of invoices, contracts, and receipts into Gno's persistent AVL tree. Privacy-preserving, hashed in your browser.">
     <meta property="og:image" content="/static/img/logo.png">
     <meta property="og:type" content="website">
     <meta name="twitter:card" content="summary_large_image">
@@ -213,7 +214,7 @@
                 <div class="space-y-3">
                     <h4 class="text-xs font-semibold text-white uppercase tracking-wider">Gno.land Network</h4>
                     <ul class="space-y-2 text-zinc-400">
-                        <li><a href="https://gnoscan.io/realms/gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v2/vault" target="_blank" class="hover:text-amber-400 transition">GnoScan Explorer &rarr;</a></li>
+                        <li><a href="https://onyx.testnets.gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v3/vault" target="_blank" class="hover:text-amber-400 transition">GnoWeb Realm Portal &rarr;</a></li>
                         <li><a href="https://faucet.gno.land" target="_blank" class="hover:text-amber-400 transition">Onyx Faucet &rarr;</a></li>
                         <li><a href="https://adena.app" target="_blank" class="hover:text-amber-400 transition">Adena Wallet &rarr;</a></li>
                         <li><a href="https://gno.land" target="_blank" class="hover:text-amber-400 transition">Gno.land Docs &rarr;</a></li>

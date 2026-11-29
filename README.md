@@ -69,9 +69,10 @@ Invoice Fingerprint Vault transforms standard commercial documents (invoices, re
 | Parameter | Value |
 | :--- | :--- |
 | **Network** | Gno.land Onyx Testnet (`onyx-1`) |
-| **Deployed Realm Path** | `gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v2/vault` |
-| **Deployment Tx Hash** | `4D90E0E2593A3A6DFB1760E675D7FC577BE764DC139BBDCCEE6AB24F723C525F` |
-| **Committed Block Height** | `1498443` |
+| **Deployed Realm Path** | `gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v3/vault` |
+| **GnoWeb Portal** | [`https://onyx.testnets.gno.land/r/.../v3/vault`](https://onyx.testnets.gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v3/vault) |
+| **Deployment Tx Hash** | `03704970B9D2EE603B87ADF16E79B086B2BF71BC3C12710027B21036C1D00CD0` |
+| **Committed Block Height** | `1501221` |
 | **Deployer Key Address** | `g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6` |
 | **User Adena Wallet** | `g1ryq6ldrlwtsvp0mhs5r8g7qflp2upe4lw57zk2` (Funded with 30 GNOT) |
 | **Explorer** | [GnoScan Explorer](https://gnoscan.io) |
@@ -80,7 +81,7 @@ Invoice Fingerprint Vault transforms standard commercial documents (invoices, re
 
 ## 📜 Gno Realm Interface (`vault.gno`)
 
-The smart contract deployed to `gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v2/vault` exposes:
+The smart contract deployed to `gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v3/vault` exposes:
 
 ```go
 // Register a document fingerprint with timestamp and caller address
@@ -170,7 +171,7 @@ This project is pre-configured for seamless 1-click deployment on [Render](https
   - `CSRF_TRUSTED_ORIGINS`: `https://*.onrender.com`
   - `GNO_RPC_URL`: `https://rpc.onyx.testnets.gno.land:443`
   - `GNO_CHAIN_ID`: `onyx-1`
-  - `GNO_REALM_PATH`: `gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v2/vault`
+  - `GNO_REALM_PATH`: `gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v3/vault`
   - `GNOSCAN_BASE_URL`: `https://gnoscan.io`
 
 *Note: WhiteNoise serves all compressed CSS, JS, and invoice assets natively without requiring an external S3 bucket or CDN.*

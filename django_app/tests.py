@@ -4,15 +4,39 @@ Validates authentication, access controls, input sanitization, file limits,
 proof-of-existence queries, and on-chain RPC integration.
 """
 
+import base64
 import hashlib
 import json
+from unittest.mock import patch
 
+import ecdsa
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase
 from django.urls import reverse
 
+from .crypto_auth import pubkey_to_gno_address
 from .models import InvoiceVaultEntry
+
+
+def _make_signed_wallet_payload(client: Client, sk: ecdsa.SigningKey | None = None):
+    if sk is None:
+        sk = ecdsa.SigningKey.generate(curve=ecdsa.SECP256k1)
+    vk = sk.get_verifying_key()
+    pub_bytes = vk.to_string("compressed")
+    addr = pubkey_to_gno_address(pub_bytes)
+    nonce = client.get(reverse("api_wallet_nonce")).json()["nonce"]
+    sign_doc = {"memo": nonce, "msgs": [{"type": "sign/MsgSignData", "value": {"signer": addr}}]}
+    canonical = json.dumps(sign_doc, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    digest = hashlib.sha256(canonical).digest()
+    sig_bytes = sk.sign_digest(digest, sigencode=ecdsa.util.sigencode_string)
+    return addr, {
+        "address": addr,
+        "nonce": nonce,
+        "pub_key": base64.b64encode(pub_bytes).decode("utf-8"),
+        "signature": base64.b64encode(sig_bytes).decode("utf-8"),
+        "sign_doc": sign_doc,
+    }
 
 
 class InvoiceVaultSecurityAndIntegrationTests(TestCase):
@@ -104,7 +128,13 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
     # -------------------------------------------------------------
     # 3. Public Verification Portal
     # -------------------------------------------------------------
-    def test_verify_by_hash_query(self):
+    @patch("django_app.views.verify_fingerprint_onchain")
+    def test_verify_by_hash_query(self, mock_verify):
+        mock_verify.return_value = {
+            "verified": True,
+            "source": "Gno.land Testnet (onyx-1)",
+            "details": "VALID ON-CHAIN",
+        }
         test_hash = "53ed60e76da28e574e533a9dd80a8dc13012aafaee8652e488c0bb5287b54d4c"
         InvoiceVaultEntry.objects.create(
             user=self.user,
@@ -144,16 +174,24 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
     # 4. Adena Wallet API & Passwordless Login
     # -------------------------------------------------------------
     def test_wallet_login_success(self):
-        valid_gno_addr = "g1ryq6ldrlwtsvp0mhs5r8g7qflp2upe4lw57zk2"
         anon_client = Client()
-        response = anon_client.post(
-            reverse("api_wallet_login"), data={"address": valid_gno_addr}, content_type="application/json"
-        )
+        valid_gno_addr, payload = _make_signed_wallet_payload(anon_client)
+        response = anon_client.post(reverse("api_wallet_login"), data=payload, content_type="application/json")
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertTrue(data.get("success"))
         self.assertEqual(data.get("redirect"), "/dashboard/")
         self.assertTrue(User.objects.filter(username=valid_gno_addr).exists())
+
+    def test_wallet_login_rejects_unsigned_request(self):
+        """Rejects wallet login attempts without a valid signed nonce."""
+        anon_client = Client()
+        resp = anon_client.post(
+            reverse("api_wallet_login"),
+            data={"address": "g1ryq6ldrlwtsvp0mhs5r8g7qflp2upe4lw57zk2"},
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 401)
 
     def test_wallet_login_invalid_address(self):
         anon_client = Client()
@@ -237,7 +275,8 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
         3. Logs back in with Adena wallet login OR password login
         4. Entry persists and is visible on dashboard
         """
-        adena_addr = "g1ryq6ldrlwtsvp0mhs5r8g7qflp2upe4lw57zk2"
+        sk = ecdsa.SigningKey.generate(curve=ecdsa.SECP256k1)
+        adena_addr = pubkey_to_gno_address(sk.get_verifying_key().to_string("compressed"))
         test_hash = "d" * 64
         InvoiceVaultEntry.objects.create(
             user=self.user,
@@ -255,10 +294,11 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
         # 1. Log out
         self.client.logout()
 
-        # 2. Log in using Adena wallet
+        # 2. Log in using signed Adena wallet nonce
+        _, payload = _make_signed_wallet_payload(self.client, sk)
         resp_login = self.client.post(
             reverse("api_wallet_login"),
-            data={"address": adena_addr},
+            data=payload,
             content_type="application/json",
         )
         self.assertEqual(resp_login.status_code, 200)
@@ -332,9 +372,15 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
         self.assertEqual(data["pending_payment_count"], 1)
         self.assertEqual(data["pending_received"][0]["document_name"], "pending_for_bob.pdf")
 
-    def test_api_sync_onchain_proof(self):
+    @patch("django_app.views.verify_fingerprint_onchain")
+    def test_api_sync_onchain_proof(self, mock_verify):
         """Tests importing an on-chain verified hash into user's vault."""
         sample_hash = "53ed60e76da28e574e533a9dd80a8dc13012aafaee8652e488c0bb5287b54d4c"
+        mock_verify.return_value = {
+            "verified": True,
+            "source": "Gno.land Testnet (onyx-1)",
+            "details": "- **Document:** invoice_apex_design_101.pdf\n- **Submitter:** `g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6`",
+        }
         resp = self.client.post(
             reverse("api_sync_onchain"),
             data={"fingerprint": sample_hash},
@@ -352,7 +398,7 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
         anon_client = Client()
         response = anon_client.get(reverse("home"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Tamper-Proof Document")
+        self.assertContains(response, "Send Invoices Clients")
         self.assertContains(response, "invoice_apex_design_101.pdf")
         self.assertContains(response, "receipt_nexus_cloud_202.pdf")
         self.assertContains(response, "contract_retainer_zenith_303.pdf")
@@ -370,7 +416,7 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
         anon_client = Client()
         resp_priv = anon_client.get(reverse("privacy"))
         self.assertEqual(resp_priv.status_code, 200)
-        self.assertContains(resp_priv, "Zero-Knowledge")
+        self.assertContains(resp_priv, "Privacy-Preserving")
 
         resp_terms = anon_client.get(reverse("terms"))
         self.assertEqual(resp_terms.status_code, 200)
@@ -400,8 +446,9 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
         self.assertTrue(response.content.startswith(b"%PDF-"))
         self.assertGreater(len(response.content), 1000)
 
-    def test_api_invoice_action_lifecycle(self):
-        """Validates state transitions: ISSUED -> ACCEPTED -> PAID."""
+    @patch("django_app.views.verify_fingerprint_onchain")
+    def test_api_invoice_action_lifecycle(self, mock_verify):
+        """Validates state transitions: ISSUED -> ACCEPTED -> PAID (requires auth + on-chain confirmation)."""
         test_hash = "9" * 64
         entry = InvoiceVaultEntry.objects.create(
             user=self.user,
@@ -411,9 +458,31 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
             recipient_address="g1w57zk2ryq6ldrlwtsvp0mhs5r8g7qflp2upe4l",
             amount_ugnot=10000000,
             status="ISSUED",
+            tx_hash="tx-issue-000",
         )
 
-        # 1. Action: accept
+        # Unauthenticated caller is rejected
+        anon = Client()
+        resp_anon = anon.post(
+            reverse("api_invoice_action"),
+            data={"fingerprint": test_hash, "action": "accept", "tx_hash": "tx-1"},
+            content_type="application/json",
+        )
+        self.assertEqual(resp_anon.status_code, 302)
+
+        # Non-party authenticated user is rejected (403)
+        User.objects.create_user(username="stranger", password="Password123!")
+        stranger_client = Client()
+        stranger_client.login(username="stranger", password="Password123!")
+        resp_stranger = stranger_client.post(
+            reverse("api_invoice_action"),
+            data={"fingerprint": test_hash, "action": "accept", "tx_hash": "tx-1"},
+            content_type="application/json",
+        )
+        self.assertEqual(resp_stranger.status_code, 403)
+
+        # 1. Action: accept (confirmed on-chain)
+        mock_verify.return_value = {"verified": True, "details": "Lifecycle Status: **ACCEPTED**"}
         resp_accept = self.client.post(
             reverse("api_invoice_action"),
             data={
@@ -428,7 +497,17 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
         self.assertEqual(entry.status, "ACCEPTED")
         self.assertIsNotNone(entry.accepted_at)
 
-        # 2. Action: pay
+        # 2. Action: pay (if not yet confirmed on-chain -> 409)
+        mock_verify.return_value = {"verified": True, "details": "Lifecycle Status: **ACCEPTED**"}
+        resp_unconfirmed = self.client.post(
+            reverse("api_invoice_action"),
+            data={"fingerprint": test_hash, "action": "pay", "tx_hash": "tx-pay-222"},
+            content_type="application/json",
+        )
+        self.assertEqual(resp_unconfirmed.status_code, 409)
+
+        # Confirmed PAID on-chain -> 200
+        mock_verify.return_value = {"verified": True, "details": "Lifecycle Status: **PAID**"}
         resp_pay = self.client.post(
             reverse("api_invoice_action"),
             data={
@@ -520,9 +599,11 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
         )
         self.assertEqual(_build_gnoscan_link(""), "")
 
-    def test_api_check_hash_onchain(self):
-        """Pre-check endpoint detects fingerprints already anchored on v2/vault."""
+    @patch("django_app.views.verify_fingerprint_onchain")
+    def test_api_check_hash_onchain(self, mock_verify):
+        """Pre-check endpoint detects fingerprints already anchored on-chain."""
         sample_hash = "53ed60e76da28e574e533a9dd80a8dc13012aafaee8652e488c0bb5287b54d4c"
+        mock_verify.return_value = {"verified": True, "details": "VALID ON-CHAIN"}
         resp = self.client.get(reverse("api_check_hash") + f"?hash={sample_hash}")
         self.assertEqual(resp.status_code, 200)
         self.assertTrue(resp.json().get("exists_onchain"))
@@ -611,7 +692,8 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
         )
 
         # Link Adena wallet to this email account
-        adena_wallet = "g1unified0000000000000000000000000000000"
+        sk = ecdsa.SigningKey.generate(curve=ecdsa.SECP256k1)
+        adena_wallet = pubkey_to_gno_address(sk.get_verifying_key().to_string("compressed"))
         link_resp = email_client.post(
             reverse("api_wallet_connect"),
             data={"address": adena_wallet},
@@ -620,11 +702,12 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
         self.assertEqual(link_resp.status_code, 200)
         self.assertTrue(WalletLink.objects.filter(user=email_user, wallet_address=adena_wallet).exists())
 
-        # Log out, then log back in using Adena wallet ONLY
+        # Log out, then log back in using signed Adena wallet ONLY
         email_client.logout()
+        _, payload = _make_signed_wallet_payload(email_client, sk)
         w_resp = email_client.post(
             reverse("api_wallet_login"),
-            data={"address": adena_wallet},
+            data=payload,
             content_type="application/json",
         )
         self.assertEqual(w_resp.status_code, 200)
@@ -642,18 +725,33 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
         self.assertEqual(dash_via_email.status_code, 200)
         self.assertNotContains(dash_via_email, "Set Up Your Non-Custodial Gno.land Wallet")
 
-    def test_decentralized_onchain_dashboard_hydration(self):
+    @patch("django_app.views.fetch_wallet_portfolio_onchain")
+    def test_decentralized_onchain_dashboard_hydration(self, mock_portfolio):
         """Even with an empty local DB, logging in with a wallet pulls live records from Gno.land u/<addr>."""
-        deployer_addr = "g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6"
+        mock_portfolio.return_value = {
+            "issued": [
+                {
+                    "document_name": "invoice_apex_design_101.pdf",
+                    "fingerprint_prefix": "53ed60e76da2",
+                    "counterparty": "Public",
+                    "amount": "0.000000 GNOT",
+                    "status": "ISSUED",
+                    "timestamp": "1795950480",
+                    "role": "issued",
+                }
+            ],
+            "received": [],
+        }
         w_client = Client()
+        _, payload = _make_signed_wallet_payload(w_client)
         resp_login = w_client.post(
             reverse("api_wallet_login"),
-            data={"address": deployer_addr},
+            data=payload,
             content_type="application/json",
         )
         self.assertEqual(resp_login.status_code, 200)
 
-        # Dashboard should hydrate the 3 sample invoices directly from v2/vault on onyx-1
+        # Dashboard should hydrate the on-chain invoice directly from u/<addr>
         dash = w_client.get(reverse("dashboard"))
         self.assertEqual(dash.status_code, 200)
         self.assertContains(dash, "On-Chain Portfolio (Live from Gno.land)")

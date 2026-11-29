@@ -40,12 +40,24 @@ window.VaultWallet = {
         }
     },
 
+    getCsrfToken() {
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        if (meta && meta.content) return meta.content;
+        const input = document.querySelector('[name=csrfmiddlewaretoken]');
+        if (input && input.value) return input.value;
+        const m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+        return m ? decodeURIComponent(m[1]) : '';
+    },
+
     async syncWalletSession(addr, showNotifToast = true) {
         if (!addr) return;
         try {
             const res = await fetch('/api/wallet-connect/', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': this.getCsrfToken(),
+                },
                 body: JSON.stringify({ address: addr })
             });
             const data = await res.json();
@@ -103,14 +115,74 @@ window.VaultWallet = {
         const addr = await this.connect();
         if (!addr) throw new Error("No address returned from Adena");
 
-        const nextParam = new URLSearchParams(window.location.search).get('next');
+        const nonceRes = await fetch('/api/wallet-nonce/');
+        const nonceData = await nonceRes.json();
+        const nonce = nonceData.nonce;
+        if (!nonce) throw new Error("Failed to obtain login nonce");
 
+        const authMsg = `Invoice Fingerprint Vault Sign-In\nDomain: ${nonceData.domain || window.location.host}\nNonce: ${nonce}`;
+        const signDoc = {
+            chain_id: "",
+            account_number: "0",
+            sequence: "0",
+            fee: { amount: [], gas: "0" },
+            msgs: [{
+                type: "sign/MsgSignData",
+                value: {
+                    signer: addr,
+                    data: btoa(authMsg),
+                }
+            }],
+            memo: nonce,
+        };
+
+        let signRes = null;
+        if (typeof window.adena.SignAmino === 'function') {
+            signRes = await window.adena.SignAmino({ signDoc });
+        } else if (typeof window.adena.SignTx === 'function') {
+            signRes = await window.adena.SignTx({
+                messages: [{
+                    type: "/vm.m_call",
+                    value: {
+                        caller: addr,
+                        pkg_path: "gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v3/vault",
+                        func: "HasRecord",
+                        send: "",
+                        args: ["0".repeat(64)],
+                    }
+                }],
+                gasFee: 0,
+                gasWanted: 1,
+                memo: nonce,
+            });
+        } else {
+            throw new Error("Adena wallet signing API (SignAmino/SignTx) not available");
+        }
+
+        if (!signRes || signRes.status === 'failure' || (typeof signRes.code === 'number' && signRes.code !== 0)) {
+            throw new Error((signRes && signRes.message) || "Wallet sign-in signature rejected");
+        }
+
+        const sigObj = (signRes.data && signRes.data.signature) || signRes.signature || {};
+        const pubKey = (sigObj.pub_key && sigObj.pub_key.value) || (signRes.data && signRes.data.pubKey) || "";
+        const signature = (typeof sigObj === 'string' ? sigObj : sigObj.signature) || (signRes.data && signRes.data.signatureValue) || "";
+        const signedDoc = (signRes.data && signRes.data.signed) || signDoc;
+
+        const nextParam = new URLSearchParams(window.location.search).get('next');
         const response = await fetch('/api/wallet-login/', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
+                'X-CSRFToken': this.getCsrfToken(),
             },
-            body: JSON.stringify({ address: addr, next: nextParam || '/dashboard/' })
+            body: JSON.stringify({
+                address: addr,
+                nonce: nonce,
+                pub_key: pubKey,
+                signature: signature,
+                sign_doc: signedDoc,
+                next: nextParam || '/dashboard/',
+            })
         });
         const data = await response.json();
         if (data.success) {

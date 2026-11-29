@@ -263,15 +263,15 @@
                                 {% else %}
                                 <!-- Bilateral Agreement Actions (on-chain entries only) -->
                                 {% if entry.recipient_address and entry.status == 'ISSUED' %}
-                                <button type="button" onclick="handleAcceptInvoice('{{ entry.fingerprint }}')"
-                                        class="px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-400 hover:bg-amber-300 text-zinc-950 transition shadow-sm">
+                                <button type="button" onclick="handleAcceptInvoice('{{ entry.fingerprint }}', this)"
+                                        class="px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-400 hover:bg-amber-300 text-zinc-950 transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
                                     Accept Terms
                                 </button>
                                 {% endif %}
 
                                 {% if entry.recipient_address and entry.status == 'ACCEPTED' and entry.amount_ugnot > 0 %}
-                                <button type="button" onclick="handlePayInvoice('{{ entry.fingerprint }}', '{{ entry.amount_ugnot }}')"
-                                        class="px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-400 hover:bg-emerald-300 text-zinc-950 transition shadow-sm">
+                                <button type="button" onclick="handlePayInvoice('{{ entry.fingerprint }}', '{{ entry.amount_ugnot }}', this)"
+                                        class="px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-400 hover:bg-emerald-300 text-zinc-950 transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
                                     Pay {{ entry.amount_gnot_str }} GNOT
                                 </button>
                                 {% endif %}
@@ -606,22 +606,25 @@
         }
     });
 
-    async function handleAcceptInvoice(fingerprint) {
+    async function handleAcceptInvoice(fingerprint, btnEl) {
         if (!confirm("Accept invoice terms on Gno.land? This binds your wallet to the commercial terms.")) return;
         const realmPath = "{{ realm_path }}";
+        const origText = btnEl ? btnEl.innerText : "";
         try {
             if (!window.VaultWallet || !window.VaultWallet.isInstalled()) {
                 alert("Adena wallet extension is required to accept an invoice on-chain.");
                 return;
             }
+            if (btnEl) { btnEl.disabled = true; btnEl.innerText = "Waiting for Adena..."; }
             showToast("Submitting acceptance transaction via Adena...");
             const res = await window.VaultWallet.acceptInvoice(fingerprint, realmPath);
             const txHash = res.txHash || "";
             if (!txHash) {
                 alert("Transaction was not confirmed on-chain.");
+                if (btnEl) { btnEl.disabled = false; btnEl.innerText = origText; }
                 return;
             }
-            const csrfToken = (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value || '';
+            const csrfToken = window.VaultWallet.getCsrfToken();
             const resp = await fetch('/api/invoice-action/', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
@@ -633,28 +636,33 @@
                 setTimeout(() => window.location.reload(), 1000);
             } else {
                 alert(data.error || "Failed to record invoice acceptance.");
+                if (btnEl) { btnEl.disabled = false; btnEl.innerText = origText; }
             }
         } catch (err) {
             alert("Error accepting invoice: " + (err.message || err));
+            if (btnEl) { btnEl.disabled = false; btnEl.innerText = origText; }
         }
     }
 
-    async function handlePayInvoice(fingerprint, amountUgnot) {
+    async function handlePayInvoice(fingerprint, amountUgnot, btnEl) {
         if (!confirm(`Confirm on-chain payment of ${(amountUgnot/1000000).toFixed(4)} GNOT to settle this invoice?`)) return;
         const realmPath = "{{ realm_path }}";
+        const origText = btnEl ? btnEl.innerText : "";
         try {
             if (!window.VaultWallet || !window.VaultWallet.isInstalled()) {
                 alert("Adena wallet extension is required to pay an invoice on-chain.");
                 return;
             }
+            if (btnEl) { btnEl.disabled = true; btnEl.innerText = "Waiting for Adena..."; }
             showToast("Submitting GNOT settlement payment via Adena...");
             const res = await window.VaultWallet.payInvoice(fingerprint, amountUgnot, realmPath);
             const txHash = res.txHash || "";
             if (!txHash) {
                 alert("Transaction was not confirmed on-chain.");
+                if (btnEl) { btnEl.disabled = false; btnEl.innerText = origText; }
                 return;
             }
-            const csrfToken = (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value || '';
+            const csrfToken = window.VaultWallet.getCsrfToken();
             const resp = await fetch('/api/invoice-action/', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
@@ -666,9 +674,11 @@
                 setTimeout(() => window.location.reload(), 1000);
             } else {
                 alert(data.error || "Failed to record payment.");
+                if (btnEl) { btnEl.disabled = false; btnEl.innerText = origText; }
             }
         } catch (err) {
             alert("Error paying invoice: " + (err.message || err));
+            if (btnEl) { btnEl.disabled = false; btnEl.innerText = origText; }
         }
     }
 
@@ -687,7 +697,7 @@
                 alert("Transaction was not confirmed on-chain.");
                 return;
             }
-            const csrfToken = (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value || '';
+            const csrfToken = (window.VaultWallet && window.VaultWallet.getCsrfToken()) || (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value || '';
             const resp = await fetch('/api/invoice-action/', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
@@ -708,7 +718,7 @@
     async function handleDeleteDraft(entryId) {
         if (!confirm("Remove this unanchored local draft from your dashboard?")) return;
         try {
-            const csrfToken = (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value || '';
+            const csrfToken = (window.VaultWallet && window.VaultWallet.getCsrfToken()) || (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value || '';
             const resp = await fetch('/api/delete-entry/', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },

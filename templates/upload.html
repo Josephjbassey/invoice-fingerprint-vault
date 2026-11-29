@@ -51,7 +51,7 @@
                     </div>
                     <div>
                         <p class="text-sm font-semibold text-white">Click to select invoice, or drag and drop</p>
-                        <p class="text-xs text-zinc-500 mt-1">PDF, PNG, JPG or TXT (Max 10MB) • 100% Zero-Knowledge Client Hashing</p>
+                        <p class="text-xs text-zinc-500 mt-1">PDF, PNG, JPG or TXT (Max 10MB) • Privacy-preserving, hashed in your browser</p>
                     </div>
                 </div>
             </div>
@@ -94,9 +94,9 @@
                         </svg>
                         <span>Bilateral Commercial Terms & Settlement (Optional)</span>
                     </span>
-                    <span id="agreement-chevron" class="text-xs text-zinc-400 font-mono">+ Add Terms</span>
+                    <span id="agreement-chevron" class="text-xs text-zinc-400 font-mono">− Hide Terms</span>
                 </div>
-                <div id="agreement-fields" class="hidden space-y-3 pt-2 border-t border-white/[0.06]">
+                <div id="agreement-fields" class="space-y-3 pt-2 border-t border-white/[0.06]">
                     <div>
                         <label class="text-[11px] font-semibold text-zinc-400 block mb-1 uppercase tracking-wider">Client / Payer Gno Address</label>
                         <input type="text" id="opt-recipient" placeholder="g1... (leave blank for public proof)" 
@@ -323,7 +323,7 @@
 
             // First: Attempt fast, reliable JSON persistence via API
             try {
-                const csrfToken = (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value || '';
+                const csrfToken = (window.VaultWallet && window.VaultWallet.getCsrfToken()) || (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value || '';
                 const recordRes = await fetch('/api/record/', {
                     method: 'POST',
                     headers: {

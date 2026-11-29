@@ -9,6 +9,8 @@ import html
 import json
 import logging
 import re
+import secrets
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from django.conf import settings
@@ -23,6 +25,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
 from .certificate import generate_audit_certificate_pdf
+from .crypto_auth import verify_wallet_signature
 from .forms import DocumentUploadForm, EmailRegisterForm, VerificationForm
 from .gno_rpc import fetch_wallet_portfolio_onchain, get_rpc_status, verify_fingerprint_onchain
 from .models import InvoiceVaultEntry, WalletLink
@@ -34,6 +37,13 @@ HEX_SHA256_RE = re.compile(r"^[a-fA-F0-9]{64}$")
 GNO_ADDRESS_RE = re.compile(r"^g1[a-z0-9]{36,58}$")
 ALLOWED_EXTENSIONS = {"pdf", "png", "jpg", "jpeg", "txt"}
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
+
+
+def _gnoweb_realm_url(subpath: str = "") -> str:
+    """Builds the live Onyx Testnet GnoWeb URL for the configured realm."""
+    realm_path = settings.GNO_REALM_PATH
+    short_path = realm_path[len("gno.land/r/") :] if realm_path.startswith("gno.land/r/") else realm_path
+    return f"https://onyx.testnets.gno.land/r/{short_path}{subpath}"
 
 
 def _build_gnoscan_link(tx_hash: str) -> str:
@@ -273,7 +283,12 @@ def upload_view(request: HttpRequest) -> HttpResponse:
                 request.session["connected_wallet"] = submitter
 
             recipient = raw_recipient.strip()
-            amount_ugnot = int(float(raw_amount_gnot) * 1_000_000)
+            try:
+                amount_ugnot = int(Decimal(str(raw_amount_gnot or 0)) * Decimal("1000000"))
+            except (InvalidOperation, ValueError):
+                amount_ugnot = 0
+            if amount_ugnot < 0:
+                amount_ugnot = 0
 
             # Sanitize tx hash
             tx_hash = raw_tx.strip()
@@ -360,7 +375,7 @@ def verify_view(request: HttpRequest) -> HttpResponse:
                 "fingerprint": fingerprint,
                 "local_entry": local_entry,
                 "onchain": onchain_res,
-                "gnoscan_url": f"{settings.GNOSCAN_BASE_URL}/realms/{settings.GNO_REALM_PATH}",
+                "gnoscan_url": _gnoweb_realm_url(),
             }
 
     return render(
@@ -383,9 +398,8 @@ def certificate_download_view(request: HttpRequest, entry_id: int) -> HttpRespon
     """
     entry = get_object_or_404(InvoiceVaultEntry, id=entry_id)
     wallet_target = entry.recipient_address or entry.submitter_address
-    wallet_portal_url = (
-        f"{settings.GNOSCAN_BASE_URL}/realms/{settings.GNO_REALM_PATH}:u/{wallet_target}" if wallet_target else ""
-    )
+    wallet_portal_url = _gnoweb_realm_url(f":u/{wallet_target}") if wallet_target else ""
+    is_anchored = bool(entry.tx_hash) and entry.status != "LOCAL_DRAFT"
     cert_data = {
         "$schema": "https://gno.land/schema/proof-of-existence/v1",
         "title": "Invoice Cryptographic Fingerprint Certificate",
@@ -402,7 +416,7 @@ def certificate_download_view(request: HttpRequest, entry_id: int) -> HttpRespon
         "tx_hash": entry.tx_hash,
         "gnoscan_url": entry.gnoscan_link,
         "gnoscan_wallet_portal": wallet_portal_url,
-        "status": "VALID_ON_CHAIN",
+        "status": "VALID_ON_CHAIN" if is_anchored else "UNANCHORED_LOCAL_DRAFT",
         "verification_url": request.build_absolute_uri(f"/verify/?hash={entry.fingerprint}"),
     }
     response = HttpResponse(json.dumps(cert_data, indent=2), content_type="application/json; charset=utf-8")
@@ -418,7 +432,7 @@ def certificate_pdf_view(request: HttpRequest, entry_id: int) -> HttpResponse:
     """
     entry = get_object_or_404(InvoiceVaultEntry, id=entry_id)
     verification_url = request.build_absolute_uri(f"/verify/?hash={entry.fingerprint}")
-    gnoscan_url = entry.gnoscan_link or f"{settings.GNOSCAN_BASE_URL}/realms/{settings.GNO_REALM_PATH}"
+    gnoscan_url = entry.gnoscan_link or _gnoweb_realm_url()
 
     pdf_bytes = generate_audit_certificate_pdf(entry, verification_url, gnoscan_url)
     response = HttpResponse(pdf_bytes, content_type="application/pdf")
@@ -427,11 +441,18 @@ def certificate_pdf_view(request: HttpRequest, entry_id: int) -> HttpResponse:
     return response
 
 
+def api_wallet_nonce(request: HttpRequest) -> JsonResponse:
+    """Issues a one-time cryptographic nonce for Adena wallet sign-in."""
+    nonce = secrets.token_hex(16)
+    request.session["wallet_auth_nonce"] = nonce
+    return JsonResponse({"nonce": nonce, "domain": request.get_host()})
+
+
 @csrf_exempt
 def api_wallet_login(request: HttpRequest) -> JsonResponse:
     """
-    Authenticates or creates a user account seamlessly via their Adena wallet address.
-    Strictly validates Gno bech32 address format. Automatically associates wallet records.
+    Authenticates or creates a user account via a signed Adena wallet nonce.
+    Strictly validates Gno bech32 address format and secp256k1 signature over the session nonce.
     """
     if request.method != "POST":
         return JsonResponse({"error": "HTTP POST required"}, status=405)
@@ -439,10 +460,21 @@ def api_wallet_login(request: HttpRequest) -> JsonResponse:
     try:
         data = json.loads(request.body.decode("utf-8"))
         address = (data.get("address") or "").strip()
+        nonce = (data.get("nonce") or "").strip()
+        pub_key = (data.get("pub_key") or "").strip()
+        signature = (data.get("signature") or "").strip()
+        sign_doc = data.get("sign_doc")
         next_url = (data.get("next") or request.GET.get("next") or "/dashboard/").strip()
 
         if not address or not GNO_ADDRESS_RE.match(address):
             return JsonResponse({"error": "Invalid Gno testnet wallet address format"}, status=400)
+
+        expected_nonce = request.session.pop("wallet_auth_nonce", None)
+        if not expected_nonce or nonce != expected_nonce:
+            return JsonResponse({"error": "Invalid or expired authentication nonce"}, status=401)
+
+        if not verify_wallet_signature(address, nonce, pub_key, signature, sign_doc):
+            return JsonResponse({"error": "Invalid wallet signature"}, status=401)
 
         # Look up persistent wallet binding first so email+password users stay on the same account
         existing_link = WalletLink.objects.filter(wallet_address__iexact=address).select_related("user").first()
@@ -587,12 +619,11 @@ def api_compute_hash(request: HttpRequest) -> JsonResponse:
     )
 
 
-@csrf_exempt
+@login_required
 def api_record_entry(request: HttpRequest) -> JsonResponse:
     """
     Saves an off-chain vault entry after client-side Adena transaction commitment.
-    Accepts authenticated users or auto-authenticates via validated submitter address.
-    Strictly sanitizes inputs and validates fingerprint format.
+    Requires authenticated session and CSRF token; strictly sanitizes inputs.
     """
     if request.method != "POST":
         return JsonResponse({"error": "HTTP POST required"}, status=405)
@@ -610,23 +641,7 @@ def api_record_entry(request: HttpRequest) -> JsonResponse:
         if not tx_hash:
             return JsonResponse({"error": "On-chain transaction hash is required"}, status=400)
 
-        # Determine user identity
-        active_user = request.user if request.user.is_authenticated else None
-        if not active_user:
-            if submitter and GNO_ADDRESS_RE.match(submitter):
-                existing_link = (
-                    WalletLink.objects.filter(wallet_address__iexact=submitter).select_related("user").first()
-                )
-                if existing_link:
-                    active_user = existing_link.user
-                else:
-                    active_user, _ = User.objects.get_or_create(
-                        username=submitter, defaults={"email": f"{submitter[:10]}@gno.vault"}
-                    )
-                    WalletLink.objects.get_or_create(wallet_address=submitter, defaults={"user": active_user})
-                login(request, active_user)
-            else:
-                return JsonResponse({"error": "Authentication required to register record"}, status=401)
+        active_user = request.user
 
         safe_doc_name = html.escape(doc_name)[:255]
         safe_submitter = (
@@ -639,7 +654,12 @@ def api_record_entry(request: HttpRequest) -> JsonResponse:
             request.session["connected_wallet"] = safe_submitter
 
         recipient = (data.get("recipient_address") or "").strip()
-        amount_ugnot = int(data.get("amount_ugnot") or 0)
+        try:
+            amount_ugnot = int(Decimal(str(data.get("amount_ugnot") or 0)))
+        except (InvalidOperation, ValueError):
+            return JsonResponse({"error": "Invalid amount_ugnot value"}, status=400)
+        if amount_ugnot < 0:
+            return JsonResponse({"error": "amount_ugnot cannot be negative"}, status=400)
         status = (data.get("status") or "ISSUED").strip().upper()
 
         gnoscan_link = _build_gnoscan_link(tx_hash)
@@ -675,7 +695,7 @@ def api_record_entry(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"error": "Failed to save vault record"}, status=500)
 
 
-@csrf_exempt
+@login_required
 def api_invoice_action(request: HttpRequest) -> JsonResponse:
     """
     Updates the on-chain agreement state after an action is confirmed via Adena wallet:
@@ -696,25 +716,54 @@ def api_invoice_action(request: HttpRequest) -> JsonResponse:
         if not HEX_SHA256_RE.match(fingerprint):
             return JsonResponse({"error": "Invalid fingerprint format"}, status=400)
 
+        if not tx_hash:
+            return JsonResponse({"error": "On-chain transaction hash is required"}, status=400)
+
         entry = InvoiceVaultEntry.objects.filter(fingerprint=fingerprint).first()
         if not entry:
             return JsonResponse({"error": "Invoice not found"}, status=404)
 
+        # Verify caller is the invoice's issuer or recipient
+        user_wallets = set(WalletLink.objects.filter(user=request.user).values_list("wallet_address", flat=True))
+        if request.user.username.startswith("g1"):
+            user_wallets.add(request.user.username)
+        session_wallet = request.session.get("connected_wallet")
+        if session_wallet:
+            user_wallets.add(session_wallet)
+
+        is_party = (
+            entry.user == request.user
+            or (entry.submitter_address and entry.submitter_address in user_wallets)
+            or (entry.recipient_address and entry.recipient_address in user_wallets)
+        )
+        if not is_party:
+            return JsonResponse({"error": "Only the invoice issuer or recipient can update this invoice"}, status=403)
+
+        expected_status_map = {
+            "accept": "ACCEPTED",
+            "pay": "PAID",
+            "void": "VOIDED",
+            "dispute": "DISPUTED",
+        }
+        expected_status = expected_status_map.get(action)
+        if not expected_status:
+            return JsonResponse({"error": f"Unknown action: {action}"}, status=400)
+
+        # Confirm the new status on-chain before mutating the database
+        onchain = verify_fingerprint_onchain(fingerprint)
+        if not onchain.get("verified") or expected_status not in onchain.get("details", ""):
+            return JsonResponse(
+                {"error": f"On-chain status {expected_status} is not yet confirmed on Gno.land"},
+                status=409,
+            )
+
         now = timezone.now()
+        entry.status = expected_status
         if action == "accept":
-            entry.status = "ACCEPTED"
             entry.accepted_at = now
         elif action == "pay":
-            entry.status = "PAID"
             entry.paid_at = now
-            if tx_hash:
-                entry.paid_tx = tx_hash
-        elif action == "void":
-            entry.status = "VOIDED"
-        elif action == "dispute":
-            entry.status = "DISPUTED"
-        else:
-            return JsonResponse({"error": f"Unknown action: {action}"}, status=400)
+            entry.paid_tx = tx_hash
 
         entry.save()
         return JsonResponse(
@@ -852,7 +901,6 @@ def api_check_hash(request: HttpRequest) -> JsonResponse:
     )
 
 
-@csrf_exempt
 @login_required
 def api_delete_entry(request: HttpRequest) -> JsonResponse:
     """Allows a user to remove a local draft / unanchored entry from their dashboard."""

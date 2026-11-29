@@ -2,6 +2,8 @@ package vault
 
 import (
 	"chain"
+	"chain/banker"
+	"chain/runtime/unsafe"
 	"time"
 
 	"gno.land/p/nt/avl/v0"
@@ -74,6 +76,17 @@ func formatGnot(ugnot int64) string {
 	return ufmt.Sprintf("%d.%06d GNOT", whole, frac)
 }
 
+func shortPrefix(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "..."
+}
+
+func isValidGnoAddr(addr string) bool {
+	return len(addr) >= 38 && addr[:2] == "g1"
+}
+
 // RegisterInvoice adds a standard invoice fingerprint to the on-chain vault.
 // Preserves full backward-compatibility with v1 deployments.
 func RegisterInvoice(cur realm, fingerprint, docName string) string {
@@ -90,6 +103,9 @@ func IssueInvoice(cur realm, fingerprint, docName, recipient string, amountUgnot
 	}
 	if amountUgnot < 0 {
 		panic("invoice amount cannot be negative")
+	}
+	if recipient != "" && !isValidGnoAddr(recipient) {
+		panic("recipient must be empty or a valid g1 address")
 	}
 
 	addr := cur.Previous().Address().String()
@@ -133,7 +149,10 @@ func AcceptInvoice(cur realm, fingerprint string) string {
 	rec := val.(*InvoiceRecord)
 
 	caller := cur.Previous().Address().String()
-	if rec.Recipient != "" && caller != rec.Recipient {
+	if rec.Recipient == "" {
+		panic("public proof records without a designated recipient cannot be accepted")
+	}
+	if caller != rec.Recipient {
 		panic("only the designated client/recipient can accept this invoice")
 	}
 	if rec.Status != StatusIssued {
@@ -147,23 +166,44 @@ func AcceptInvoice(cur realm, fingerprint string) string {
 	return ufmt.Sprintf("SUCCESS: accepted %s", fingerprint)
 }
 
-// PayInvoice records on-chain settlement of an invoice.
+// PayInvoice settles an accepted invoice on-chain by transferring ugnot to the issuer
+// and refunding any overpayment back to the payer.
 func PayInvoice(cur realm, fingerprint string) string {
+	if !cur.Previous().IsUserCall() {
+		panic("only direct user calls accepted")
+	}
 	val := records.Get(fingerprint)
 	if val == nil {
 		panic("invoice not found")
 	}
 	rec := val.(*InvoiceRecord)
 
-	caller := cur.Previous().Address().String()
-	if rec.Recipient != "" && caller != rec.Recipient {
+	callerAddr := cur.Previous().Address()
+	caller := callerAddr.String()
+	if rec.Recipient == "" {
+		panic("public proof records without a designated recipient cannot be paid")
+	}
+	if caller != rec.Recipient {
 		panic("only designated recipient can pay this invoice")
 	}
-	if rec.Status == StatusPaid {
-		panic("invoice is already paid")
+	if rec.Status != StatusAccepted {
+		panic(ufmt.Sprintf("invoice must be ACCEPTED before payment (current: %s)", rec.Status))
 	}
-	if rec.Status == StatusVoided {
-		panic("cannot pay voided invoice")
+
+	sent := unsafe.OriginSend()
+	ugnotSent := sent.AmountOf("ugnot")
+	if ugnotSent < rec.AmountUgnot {
+		panic(ufmt.Sprintf("insufficient ugnot sent: got %d, need %d", ugnotSent, rec.AmountUgnot))
+	}
+
+	realmAddr := cur.Address()
+	b := banker.NewBanker(banker.BankerTypeOriginSend, cur)
+	if rec.AmountUgnot > 0 {
+		b.SendCoins(realmAddr, address(rec.Submitter), chain.NewCoins(chain.NewCoin("ugnot", rec.AmountUgnot)))
+	}
+	if ugnotSent > rec.AmountUgnot {
+		refund := ugnotSent - rec.AmountUgnot
+		b.SendCoins(realmAddr, callerAddr, chain.NewCoins(chain.NewCoin("ugnot", refund)))
 	}
 
 	rec.Status = StatusPaid
@@ -179,7 +219,7 @@ func PayInvoice(cur realm, fingerprint string) string {
 	return ufmt.Sprintf("SUCCESS: paid %s", fingerprint)
 }
 
-// VoidInvoice allows the issuer to cancel an invoice before payment.
+// VoidInvoice allows the issuer to cancel an invoice only while it is still ISSUED.
 func VoidInvoice(cur realm, fingerprint, reason string) string {
 	val := records.Get(fingerprint)
 	if val == nil {
@@ -191,8 +231,8 @@ func VoidInvoice(cur realm, fingerprint, reason string) string {
 	if caller != rec.Submitter {
 		panic("only the invoice issuer can void this invoice")
 	}
-	if rec.Status == StatusPaid {
-		panic("cannot void an already paid invoice")
+	if rec.Status != StatusIssued {
+		panic(ufmt.Sprintf("can only void ISSUED invoices (current: %s)", rec.Status))
 	}
 
 	rec.Status = StatusVoided
@@ -200,7 +240,7 @@ func VoidInvoice(cur realm, fingerprint, reason string) string {
 	return ufmt.Sprintf("SUCCESS: voided %s", fingerprint)
 }
 
-// DisputeInvoice flags an invoice as disputed by either party for arbitration.
+// DisputeInvoice flags an invoice as disputed by either party for arbitration (not allowed after PAID or VOIDED).
 func DisputeInvoice(cur realm, fingerprint, reason string) string {
 	val := records.Get(fingerprint)
 	if val == nil {
@@ -211,6 +251,9 @@ func DisputeInvoice(cur realm, fingerprint, reason string) string {
 	caller := cur.Previous().Address().String()
 	if caller != rec.Submitter && caller != rec.Recipient {
 		panic("only the issuer or recipient can dispute this invoice")
+	}
+	if rec.Status == StatusPaid || rec.Status == StatusVoided {
+		panic(ufmt.Sprintf("cannot dispute invoice in status: %s", rec.Status))
 	}
 
 	rec.Status = StatusDisputed
@@ -302,11 +345,11 @@ func Render(path string) string {
 				r := val.(*InvoiceRecord)
 				clientStr := "Public"
 				if r.Recipient != "" {
-					clientStr = ufmt.Sprintf("`%s...`", r.Recipient[:8])
+					clientStr = ufmt.Sprintf("`%s`", shortPrefix(r.Recipient, 8))
 				}
 				md += ufmt.Sprintf(
-					"| %s | `%s...` | %s | %s | **%s** | %d |\n",
-					r.DocumentName, r.Fingerprint[:12], clientStr, formatGnot(r.AmountUgnot), r.Status, r.Timestamp,
+					"| %s | `%s` | %s | %s | **%s** | %d |\n",
+					r.DocumentName, shortPrefix(r.Fingerprint, 12), clientStr, formatGnot(r.AmountUgnot), r.Status, r.Timestamp,
 				)
 				return false
 			})
@@ -322,8 +365,8 @@ func Render(path string) string {
 			recvTree.Iterate("", "", func(key string, val interface{}) bool {
 				r := val.(*InvoiceRecord)
 				md += ufmt.Sprintf(
-					"| %s | `%s...` | `%s...` | %s | **%s** | %d |\n",
-					r.DocumentName, r.Fingerprint[:12], r.Submitter[:8], formatGnot(r.AmountUgnot), r.Status, r.Timestamp,
+					"| %s | `%s` | `%s` | %s | **%s** | %d |\n",
+					r.DocumentName, shortPrefix(r.Fingerprint, 12), shortPrefix(r.Submitter, 8), formatGnot(r.AmountUgnot), r.Status, r.Timestamp,
 				)
 				return false
 			})

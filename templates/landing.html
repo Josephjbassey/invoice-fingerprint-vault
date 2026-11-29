@@ -34,14 +34,14 @@
         <!-- Main Headline & Subtitle -->
         <div class="text-center max-w-4xl mx-auto space-y-6">
             <h1 class="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-white leading-[1.1]">
-                Tamper-Proof Document <br/>
+                Send Invoices Clients <br/>
                 <span class="bg-gradient-to-r from-amber-400 via-orange-400 to-amber-200 bg-clip-text text-transparent">
-                    Fingerprinting on Gno.land
+                    Sign and Pay On-Chain
                 </span>
             </h1>
             <p class="text-lg sm:text-xl text-zinc-400 max-w-2xl mx-auto font-normal leading-relaxed">
-                Anchor cryptographic SHA-256 hashes of invoices, audit receipts, and commercial contracts directly into Gno’s persistent AVL tree.
-                <span class="text-zinc-200 font-medium">100% Zero-Knowledge. Zero PII transmitted. Instant global verification.</span>
+                Fingerprint invoices locally in your browser, let clients accept terms and settle in GNOT on Gno.land, and export QR-verifiable audit certificates.
+                <span class="text-zinc-200 font-medium">Privacy-preserving, hashed in your browser. Zero PII transmitted.</span>
             </p>
 
             <!-- Hero CTAs -->
@@ -67,7 +67,7 @@
             </div>
         </div>
 
-        <!-- HERO INTERACTIVE DEMO: CLIENT-SIDE ZERO-KNOWLEDGE DRAG & DROP -->
+        <!-- HERO INTERACTIVE DEMO: CLIENT-SIDE PRIVACY-PRESERVING DRAG & DROP -->
         <div class="mt-16 max-w-3xl mx-auto">
             <div class="glass-card rounded-2xl p-6 sm:p-8 shadow-2xl relative overflow-hidden border border-white/[0.08]">
                 
@@ -76,7 +76,7 @@
                         <span class="w-3 h-3 rounded-full bg-red-500/70 inline-block"></span>
                         <span class="w-3 h-3 rounded-full bg-yellow-500/70 inline-block"></span>
                         <span class="w-3 h-3 rounded-full bg-green-500/70 inline-block"></span>
-                        <span class="ml-2 text-xs font-mono text-zinc-400">live-client-hasher.wasm</span>
+                        <span class="ml-2 text-xs font-mono text-zinc-400">web-crypto-sha256</span>
                     </div>
                     <span class="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 font-medium">
                         Zero-Upload • Client-Side Only
@@ -210,7 +210,7 @@
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
                     </svg>
                 </div>
-                <h4 class="text-lg font-semibold text-white">100% Zero-Knowledge</h4>
+                <h4 class="text-lg font-semibold text-white">Privacy-Preserving, Hashed in Browser</h4>
                 <p class="text-xs text-zinc-400 leading-relaxed">
                     Documents are hashed locally in browser RAM. Zero commercial terms, banking accounts, or client names ever leave your device.
                 </p>
@@ -291,7 +291,7 @@
                         <tr>
                             <td class="py-4 px-6 font-medium text-white">Confidentiality & Privacy</td>
                             <td class="py-4 px-6 text-zinc-400">Third-party audit portals ingest and store raw client financial data.</td>
-                            <td class="py-4 px-6 text-emerald-300 font-medium">Zero-Knowledge: only 32-byte digest is committed to the blockchain.</td>
+                            <td class="py-4 px-6 text-emerald-300 font-medium">Privacy-preserving, hashed in your browser: only the 32-byte digest is committed on-chain.</td>
                         </tr>
                     </tbody>
                 </table>
@@ -347,12 +347,12 @@
             <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
                 <div>
                     <h3 class="text-lg font-semibold text-white">Smart Contract Implementation</h3>
-                    <p class="text-xs font-mono text-zinc-400">gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v2/vault/vault.gno</p>
+                    <p class="text-xs font-mono text-zinc-400">gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v3/vault/vault.gno</p>
                 </div>
-                <a href="https://gnoscan.io/realms/gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v2/vault" 
+                <a href="https://onyx.testnets.gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v3/vault" 
                    target="_blank" 
                    class="text-xs text-amber-400 hover:text-amber-300 font-mono flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface border border-white/[0.08] transition">
-                    View on GnoScan &rarr;
+                    View on GnoWeb &rarr;
                 </a>
             </div>
 
