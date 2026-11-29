@@ -124,7 +124,7 @@ LOGOUT_REDIRECT_URL = "login"
 # Gno.land Testnet Configuration
 GNO_RPC_URL = os.getenv("GNO_RPC_URL", "https://rpc.onyx.testnets.gno.land:443")
 GNO_CHAIN_ID = os.getenv("GNO_CHAIN_ID", "onyx-1")
-GNO_REALM_PATH = os.getenv("GNO_REALM_PATH", "gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/vault")
+GNO_REALM_PATH = os.getenv("GNO_REALM_PATH", "gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v2/vault")
 GNOSCAN_BASE_URL = os.getenv("GNOSCAN_BASE_URL", "https://gnoscan.io")
 
 # File Upload Limits & DoS Protection

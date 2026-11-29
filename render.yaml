@@ -23,6 +23,6 @@ services:
       - key: GNO_CHAIN_ID
         value: "onyx-1"
       - key: GNO_REALM_PATH
-        value: "gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/vault"
+        value: "gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v2/vault"
       - key: GNOSCAN_BASE_URL
         value: "https://gnoscan.io"

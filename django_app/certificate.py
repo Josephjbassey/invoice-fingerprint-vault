@@ -71,7 +71,7 @@ def generate_audit_certificate_pdf(entry: Any, verification_url: str, gnoscan_ur
         ("Designated Client", getattr(entry, "recipient_address", None) or "Public / Unrestricted"),
         ("Invoice Value", getattr(entry, "amount_gnot_str", "0.00 GNOT")),
         ("Committed Date (UTC)", entry.created_at.strftime("%Y-%m-%d %H:%M:%S UTC")),
-        ("Realm Contract", "gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/vault"),
+        ("Realm Contract", "gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v2/vault"),
         ("Transaction Hash", entry.tx_hash or "Broadcasted via CometBFT ABCI"),
     ]
 
@@ -130,7 +130,7 @@ def generate_audit_certificate_pdf(entry: Any, verification_url: str, gnoscan_ur
     c.drawString(160, box_y + 28, f"Explorer Link: {gnoscan_url[:58]}...")
     wallet_target = getattr(entry, "recipient_address", None) or getattr(entry, "submitter_address", None)
     if wallet_target:
-        wallet_check_url = f"https://gnoscan.io/realms/gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/vault:u/{wallet_target}"
+        wallet_check_url = f"https://gnoscan.io/realms/gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v2/vault:u/{wallet_target}"
         c.setFillColor(colors.HexColor("#34D399"))
         c.drawString(160, box_y + 14, f"Check Wallet:  {wallet_check_url[:58]}...")
 

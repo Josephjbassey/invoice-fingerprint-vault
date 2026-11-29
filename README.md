@@ -69,9 +69,9 @@ Invoice Fingerprint Vault transforms standard commercial documents (invoices, re
 | Parameter | Value |
 | :--- | :--- |
 | **Network** | Gno.land Onyx Testnet (`onyx-1`) |
-| **Deployed Realm Path** | `gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/vault` |
-| **Deployment Tx Hash** | `8891AF70E1FAE545BA99C37DCE627E0357B94415C2BC3B7CA349ADAFF4F487D3` |
-| **Committed Block Height** | `1350400` |
+| **Deployed Realm Path** | `gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v2/vault` |
+| **Deployment Tx Hash** | `4D90E0E2593A3A6DFB1760E675D7FC577BE764DC139BBDCCEE6AB24F723C525F` |
+| **Committed Block Height** | `1498443` |
 | **Deployer Key Address** | `g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6` |
 | **User Adena Wallet** | `g1ryq6ldrlwtsvp0mhs5r8g7qflp2upe4lw57zk2` (Funded with 30 GNOT) |
 | **Explorer** | [GnoScan Explorer](https://gnoscan.io) |
@@ -80,7 +80,7 @@ Invoice Fingerprint Vault transforms standard commercial documents (invoices, re
 
 ## 📜 Gno Realm Interface (`vault.gno`)
 
-The smart contract deployed to `gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/vault` exposes:
+The smart contract deployed to `gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v2/vault` exposes:
 
 ```go
 // Register a document fingerprint with timestamp and caller address
@@ -170,7 +170,7 @@ This project is pre-configured for seamless 1-click deployment on [Render](https
   - `CSRF_TRUSTED_ORIGINS`: `https://*.onrender.com`
   - `GNO_RPC_URL`: `https://rpc.onyx.testnets.gno.land:443`
   - `GNO_CHAIN_ID`: `onyx-1`
-  - `GNO_REALM_PATH`: `gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/vault`
+  - `GNO_REALM_PATH`: `gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/v2/vault`
   - `GNOSCAN_BASE_URL`: `https://gnoscan.io`
 
 *Note: WhiteNoise serves all compressed CSS, JS, and invoice assets natively without requiring an external S3 bucket or CDN.*
