@@ -277,6 +277,10 @@
                                 {% endif %}
 
                                 {% if entry.status == 'ISSUED' %}
+                                <button type="button" onclick="openNotifyModal('{{ entry.document_name|escapejs }}', '{{ entry.fingerprint }}', '{{ entry.recipient_address|escapejs }}', '{{ entry.amount_gnot_str|escapejs }}')"
+                                        class="px-2 py-1 rounded-lg text-[10px] font-semibold text-sky-300 hover:text-sky-200 bg-sky-500/10 border border-sky-500/30 transition" title="Email client or copy direct verification & acceptance link">
+                                    Notify Client
+                                </button>
                                 <button type="button" onclick="handleVoidInvoice('{{ entry.fingerprint }}')"
                                         class="px-2 py-1 rounded-lg text-[10px] font-medium text-rose-400 hover:text-rose-300 bg-rose-500/10 border border-rose-500/20 transition" title="Void unaccepted invoice">
                                     Void
@@ -432,10 +436,94 @@
         </div>
     </div>
 </div>
+
+<!-- Notify Client Modal (Zero-Backend mailto: + Shareable Review Link) -->
+<div id="notify-modal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-card max-w-md w-full rounded-2xl p-6 border border-white/[0.1] shadow-2xl space-y-4">
+        <div class="flex justify-between items-center pb-2 border-b border-white/[0.08]">
+            <h3 class="text-base font-bold text-white flex items-center gap-2">
+                <svg class="w-4 h-4 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                </svg>
+                Notify Client Directly
+            </h3>
+            <button onclick="closeNotifyModal()" class="text-zinc-500 hover:text-white">&times;</button>
+        </div>
+        <p class="text-xs text-zinc-400">
+            Send the verification and Adena sign-in link from your own email client (no third-party email server needed) or copy it for Slack/Telegram.
+        </p>
+        <div class="space-y-2">
+            <label class="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider">Client Email (Optional)</label>
+            <input type="email" id="notify-email-input" placeholder="client@company.com"
+                   class="w-full px-3.5 py-2.5 bg-[#0d0e11] border border-white/[0.08] rounded-xl text-white text-xs focus:outline-none focus:border-sky-400">
+        </div>
+        <div class="p-3 rounded-xl bg-black/30 border border-white/[0.06] text-[11px] text-zinc-400 space-y-1">
+            <div><span class="text-zinc-500">Document:</span> <span id="notify-doc-name" class="text-white font-medium"></span></div>
+            <div><span class="text-zinc-500">Amount:</span> <span id="notify-amount" class="text-emerald-400 font-mono"></span></div>
+            <div class="truncate"><span class="text-zinc-500">Review Link:</span> <span id="notify-link-preview" class="text-sky-400 font-mono"></span></div>
+        </div>
+        <div class="flex flex-wrap justify-end gap-2 pt-2">
+            <button type="button" onclick="copyNotifyLink()" class="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-200 bg-surface hover:bg-elevated border border-white/[0.08] transition">
+                Copy Review Link
+            </button>
+            <button type="button" onclick="launchMailto()" class="px-4 py-2 rounded-xl text-xs font-bold text-zinc-950 bg-sky-400 hover:bg-sky-300 transition">
+                Open Email App &rarr;
+            </button>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_scripts %}
 <script>
+    let notifyContext = { docName: '', fingerprint: '', recipient: '', amountStr: '', reviewUrl: '', acceptUrl: '' };
+
+    function openNotifyModal(docName, fingerprint, recipient, amountStr) {
+        const origin = window.location.origin;
+        notifyContext = {
+            docName,
+            fingerprint,
+            recipient,
+            amountStr,
+            reviewUrl: `${origin}/verify/?hash=${fingerprint}`,
+            acceptUrl: `${origin}/dashboard/?tab=received`,
+        };
+        document.getElementById('notify-doc-name').innerText = docName;
+        document.getElementById('notify-amount').innerText = amountStr || '0.00 GNOT';
+        document.getElementById('notify-link-preview').innerText = notifyContext.reviewUrl;
+        document.getElementById('notify-modal').classList.remove('hidden');
+        document.getElementById('notify-email-input').focus();
+    }
+
+    function closeNotifyModal() {
+        document.getElementById('notify-modal').classList.add('hidden');
+    }
+
+    function copyNotifyLink() {
+        navigator.clipboard.writeText(notifyContext.acceptUrl);
+        showToast("Client sign-in & review link copied!");
+    }
+
+    function launchMailto() {
+        const to = (document.getElementById('notify-email-input').value || '').trim();
+        const subject = encodeURIComponent(`Invoice Ready for Review & Acceptance: ${notifyContext.docName}`);
+        const bodyLines = [
+            "Hello,",
+            "",
+            `I have anchored "${notifyContext.docName}" (${notifyContext.amountStr || '0.00 GNOT'}) to Gno.land for your review.`,
+            "",
+            `1. Sign in with Adena & Accept/Pay: ${notifyContext.acceptUrl}`,
+            `2. Verify Document Proof: ${notifyContext.reviewUrl}`,
+            "",
+            `SHA-256 Fingerprint: ${notifyContext.fingerprint}`,
+        ];
+        if (notifyContext.recipient) {
+            bodyLines.push(`Designated Recipient Wallet: ${notifyContext.recipient}`);
+        }
+        const body = encodeURIComponent(bodyLines.join("\n"));
+        window.location.href = `mailto:${encodeURIComponent(to)}?subject=${subject}&body=${body}`;
+    }
+
     function openSyncModal() {
         document.getElementById('sync-modal').classList.remove('hidden');
         document.getElementById('sync-hash-input').focus();

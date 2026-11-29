@@ -209,13 +209,14 @@ make invoices
 
 ## 🔔 Notifications & Future Work
 
-### Current Discovery Flow
-- **Wallet-Connected Dashboard:** When a recipient connects their Adena wallet, the **Received Invoices** tab surfaces all pending agreements indexed to their `g1...` address (backed by the realm's `byRecipient` AVL tree and local index).
-- **Direct Share:** Issuers share the one-click verification URL (`/verify/?hash=<sha256>`) or the generated **PDF Audit Certificate** (with embedded QR code) via their existing communication channel.
+### Implemented Today
+- **In-App Wallet Inbox Badge & Toast:** Connecting an Adena wallet automatically checks `pending_received_count` and `pending_payment_count` for that `g1...` address, lighting up the navbar **Pending** pill and surfacing a toast notification linking straight to **Received Invoices**.
+- **1-Click Client Notification (`mailto:` & Review Link):** Every on-chain `ISSUED` invoice includes a **Notify Client** modal allowing the issuer to open their own email client pre-filled with the sign-in, verification, and fingerprint details (zero third-party email API needed) or copy the direct review link.
+- **Decentralized On-Chain Hydration:** `/dashboard/` queries `v2/vault:u/<address>` directly from Gno.land so issued and received agreements persist independently of the local database.
 
 ### Planned Enhancements (Future Work)
-- **Wallet-Native Alerts:** Surface an unread pending-invoice badge/toast automatically upon Adena wallet connection, paired with an on-chain event listener subscribing to `chain.Emit` events (`InvoiceIssued`, `InvoiceAccepted`, `InvoicePaid`) on `onyx-1`.
-- **Standard SMTP Email Notifications (No Resend Required):** Trigger optional email alerts using Django's built-in `django.core.mail.send_mail` over standard SMTP (compatible with Gmail App Passwords, Brevo, Zoho, or self-hosted SMTP relays via `EMAIL_HOST` env vars), alongside a zero-config `mailto:` share button after anchoring.
+- **Automated Event Indexer & SMTP Alerts:** Subscribe to `chain.Emit` events (`InvoiceIssued`, `InvoiceAccepted`, `InvoicePaid`) on `onyx-1` to dispatch automated email alerts via Django's built-in `send_mail` SMTP support.
+- **Gasless / Sponsored Acceptance:** Use fee-grant / sponsored transactions so non-crypto clients can click **Accept Terms** with 0 GNOT in their wallet.
 
 ---
 
