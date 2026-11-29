@@ -40,14 +40,35 @@ window.VaultWallet = {
         }
     },
 
-    async syncWalletSession(addr) {
+    async syncWalletSession(addr, showNotifToast = true) {
         if (!addr) return;
         try {
-            await fetch('/api/wallet-connect/', {
+            const res = await fetch('/api/wallet-connect/', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ address: addr })
             });
+            const data = await res.json();
+            if (data && data.success) {
+                const totalPending = (data.pending_received_count || 0) + (data.pending_payment_count || 0);
+                const badge = document.getElementById('wallet-notif-badge');
+                const countEl = document.getElementById('wallet-notif-count');
+                if (badge && countEl) {
+                    if (totalPending > 0) {
+                        countEl.innerText = totalPending;
+                        badge.classList.remove('hidden');
+                        badge.classList.add('inline-flex');
+                        if (showNotifToast && typeof window.showToast === 'function') {
+                            const shortAddr = `${addr.slice(0, 8)}...${addr.slice(-4)}`;
+                            window.showToast(`${totalPending} pending invoice(s) for wallet ${shortAddr}`);
+                        }
+                    } else {
+                        badge.classList.add('hidden');
+                        badge.classList.remove('inline-flex');
+                    }
+                }
+            }
+            return data;
         } catch (e) {
             console.debug("Wallet session sync:", e);
         }

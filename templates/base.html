@@ -116,6 +116,15 @@
                     <span class="font-mono text-[11px]">onyx-1 : #{{ rpc_status.latest_block_height|default:"1352200" }}</span>
                 </div>
 
+                <!-- Wallet Inbox Notification Pill (shown when pending invoices target connected wallet) -->
+                <a href="{% url 'dashboard' %}?tab=received" id="wallet-notif-badge"
+                   class="hidden items-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-semibold transition"
+                   title="Pending invoices addressed to your wallet">
+                    <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+                    <span id="wallet-notif-count">0</span>
+                    <span class="hidden md:inline">Pending</span>
+                </a>
+
                 <!-- Adena Connect Button -->
                 <button type="button" onclick="connectAdenaWallet()" class="wallet-connect-btn inline-flex items-center px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 hover:bg-amber-400 text-black transition shadow-sm shadow-amber-500/20 active:scale-95">
                     <svg class="w-3.5 h-3.5 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">

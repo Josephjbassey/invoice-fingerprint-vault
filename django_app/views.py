@@ -334,17 +334,28 @@ def certificate_download_view(request: HttpRequest, entry_id: int) -> HttpRespon
     Provides verifiable metadata formatted to the standard proof-of-existence schema.
     """
     entry = get_object_or_404(InvoiceVaultEntry, id=entry_id)
+    wallet_target = entry.recipient_address or entry.submitter_address
+    wallet_portal_url = (
+        f"{settings.GNOSCAN_BASE_URL}/realms/{settings.GNO_REALM_PATH}:u/{wallet_target}"
+        if wallet_target
+        else ""
+    )
     cert_data = {
         "$schema": "https://gno.land/schema/proof-of-existence/v1",
         "title": "Invoice Cryptographic Fingerprint Certificate",
         "document_name": entry.document_name,
         "sha256_fingerprint": entry.fingerprint,
         "submitter_address": entry.submitter_address,
+        "recipient_address": entry.recipient_address,
+        "amount_ugnot": entry.amount_ugnot,
+        "amount_gnot": entry.amount_gnot_str,
+        "lifecycle_status": entry.status,
         "timestamp_utc": entry.created_at.isoformat(),
         "network": settings.GNO_CHAIN_ID,
         "realm_path": settings.GNO_REALM_PATH,
         "tx_hash": entry.tx_hash,
         "gnoscan_url": entry.gnoscan_link,
+        "gnoscan_wallet_portal": wallet_portal_url,
         "status": "VALID_ON_CHAIN",
         "verification_url": request.build_absolute_uri(f"/verify/?hash={entry.fingerprint}"),
     }
@@ -432,7 +443,34 @@ def api_wallet_connect(request: HttpRequest) -> JsonResponse:
                 .update(user=request.user)
             )
 
-        return JsonResponse({"success": True, "address": address, "linked_entries": updated_count})
+        # Wallet-targeted notifications: invoices addressed to this wallet awaiting acceptance or payment
+        pending_received_qs = InvoiceVaultEntry.objects.filter(
+            recipient_address__iexact=address, status="ISSUED"
+        ).order_by("-created_at")
+        pending_payment_qs = InvoiceVaultEntry.objects.filter(
+            recipient_address__iexact=address, status="ACCEPTED"
+        ).order_by("-created_at")
+
+        pending_received = [
+            {
+                "document_name": item.document_name,
+                "fingerprint": item.fingerprint,
+                "amount_gnot": item.amount_gnot_str,
+                "submitter_address": item.submitter_address,
+            }
+            for item in pending_received_qs[:5]
+        ]
+
+        return JsonResponse(
+            {
+                "success": True,
+                "address": address,
+                "linked_entries": updated_count,
+                "pending_received_count": pending_received_qs.count(),
+                "pending_payment_count": pending_payment_qs.count(),
+                "pending_received": pending_received,
+            }
+        )
     except json.JSONDecodeError:
         return JsonResponse({"error": "Malformed JSON body"}, status=400)
     except Exception:

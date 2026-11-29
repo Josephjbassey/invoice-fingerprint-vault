@@ -297,6 +297,41 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
         entry.refresh_from_db()
         self.assertEqual(entry.user, self.user)
 
+    def test_api_wallet_connect_notifications(self):
+        """Validates that connecting a wallet returns pending invoice notifications for that address."""
+        bob_wallet = "g1bob00000000000000000000000000000000000"
+        alice_wallet = "g1ryq6ldrlwtsvp0mhs5r8g7qflp2upe4lw57zk2"
+        InvoiceVaultEntry.objects.create(
+            user=self.user,
+            document_name="pending_for_bob.pdf",
+            fingerprint="7" * 64,
+            submitter_address=alice_wallet,
+            recipient_address=bob_wallet,
+            amount_ugnot=12000000,
+            status="ISSUED",
+        )
+        InvoiceVaultEntry.objects.create(
+            user=self.user,
+            document_name="payable_by_bob.pdf",
+            fingerprint="8" * 64,
+            submitter_address=alice_wallet,
+            recipient_address=bob_wallet,
+            amount_ugnot=5000000,
+            status="ACCEPTED",
+        )
+
+        resp = self.client.post(
+            reverse("api_wallet_connect"),
+            data={"address": bob_wallet},
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertTrue(data["success"])
+        self.assertEqual(data["pending_received_count"], 1)
+        self.assertEqual(data["pending_payment_count"], 1)
+        self.assertEqual(data["pending_received"][0]["document_name"], "pending_for_bob.pdf")
+
     def test_api_sync_onchain_proof(self):
         """Tests importing an on-chain verified hash into user's vault."""
         sample_hash = "53ed60e76da28e574e533a9dd80a8dc13012aafaee8652e488c0bb5287b54d4c"

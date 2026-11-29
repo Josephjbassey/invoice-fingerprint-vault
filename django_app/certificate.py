@@ -126,8 +126,13 @@ def generate_audit_certificate_pdf(entry: Any, verification_url: str, gnoscan_ur
 
     c.setFillColor(colors.HexColor("#38BDF8"))
     c.setFont("Helvetica-Bold", 8)
-    c.drawString(160, box_y + 36, f"Direct Portal: {verification_url[:55]}...")
-    c.drawString(160, box_y + 22, f"Explorer Link: {gnoscan_url[:55]}...")
+    c.drawString(160, box_y + 42, f"Direct Portal: {verification_url[:58]}...")
+    c.drawString(160, box_y + 28, f"Explorer Link: {gnoscan_url[:58]}...")
+    wallet_target = getattr(entry, "recipient_address", None) or getattr(entry, "submitter_address", None)
+    if wallet_target:
+        wallet_check_url = f"https://gnoscan.io/realms/gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/vault:u/{wallet_target}"
+        c.setFillColor(colors.HexColor("#34D399"))
+        c.drawString(160, box_y + 14, f"Check Wallet:  {wallet_check_url[:58]}...")
 
     # Footer note
     c.setFillColor(colors.HexColor("#64748B"))
