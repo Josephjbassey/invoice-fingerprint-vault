@@ -488,3 +488,76 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
         self.assertEqual(resp_received.status_code, 200)
         self.assertContains(resp_received, "received_invoice.pdf")
         self.assertNotContains(resp_received, "issued_invoice.pdf")
+
+    # -------------------------------------------------------------
+    # 9. UX & Integrity Regression Tests (Cancelled Tx, GnoScan URL, Pre-Check, Draft Delete)
+    # -------------------------------------------------------------
+    def test_api_record_entry_requires_tx_hash(self):
+        """Cancelled Adena signing (empty tx_hash) must not record an on-chain entry."""
+        resp = self.client.post(
+            reverse("api_record_entry"),
+            data={
+                "fingerprint": "a" * 64,
+                "document_name": "cancelled.pdf",
+                "submitter_address": "g1ryq6ldrlwtsvp0mhs5r8g7qflp2upe4lw57zk2",
+                "tx_hash": "",
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertFalse(InvoiceVaultEntry.objects.filter(fingerprint="a" * 64).exists())
+
+    def test_gnoscan_link_formatting_hex_and_base64(self):
+        """Ensures GnoScan URLs use /transactions/details?chainId=onyx-1&txhash=<hex>."""
+        from .views import _build_gnoscan_link
+
+        # Base64 tx hash from gnokey/Adena (block 1498465 tx)
+        b64_tx = "sGIJtgIlqmmHvxEzAjhe/5Jk/L5X7uezmk+q/gsf8FM="
+        link = _build_gnoscan_link(b64_tx)
+        self.assertIn(
+            "/transactions/details?chainId=onyx-1&txhash=b06209b60225aa6987bf113302385eff9264fcbe57eee7b39a4faafe0b1ff053",
+            link,
+        )
+        self.assertEqual(_build_gnoscan_link(""), "")
+
+    def test_api_check_hash_onchain(self):
+        """Pre-check endpoint detects fingerprints already anchored on v2/vault."""
+        sample_hash = "53ed60e76da28e574e533a9dd80a8dc13012aafaee8652e488c0bb5287b54d4c"
+        resp = self.client.get(reverse("api_check_hash") + f"?hash={sample_hash}")
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.json().get("exists_onchain"))
+
+    def test_api_delete_local_draft(self):
+        """Users can remove LOCAL_DRAFT entries, while on-chain entries remain protected."""
+        draft = InvoiceVaultEntry.objects.create(
+            user=self.user,
+            document_name="draft.pdf",
+            fingerprint="4" * 64,
+            submitter_address="g1ryq6ldrlwtsvp0mhs5r8g7qflp2upe4lw57zk2",
+            status="LOCAL_DRAFT",
+            tx_hash="",
+        )
+        anchored = InvoiceVaultEntry.objects.create(
+            user=self.user,
+            document_name="anchored.pdf",
+            fingerprint="5" * 64,
+            submitter_address="g1ryq6ldrlwtsvp0mhs5r8g7qflp2upe4lw57zk2",
+            status="ISSUED",
+            tx_hash="b06209b60225aa6987bf113302385eff9264fcbe57eee7b39a4faafe0b1ff053",
+        )
+
+        resp_del = self.client.post(
+            reverse("api_delete_entry"),
+            data={"id": draft.id},
+            content_type="application/json",
+        )
+        self.assertEqual(resp_del.status_code, 200)
+        self.assertFalse(InvoiceVaultEntry.objects.filter(id=draft.id).exists())
+
+        resp_prot = self.client.post(
+            reverse("api_delete_entry"),
+            data={"id": anchored.id},
+            content_type="application/json",
+        )
+        self.assertEqual(resp_prot.status_code, 400)
+        self.assertTrue(InvoiceVaultEntry.objects.filter(id=anchored.id).exists())

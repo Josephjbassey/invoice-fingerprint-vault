@@ -68,6 +68,9 @@
                         Computing hash...
                     </div>
                 </div>
+                <div id="already-onchain-warning" class="hidden p-3 bg-amber-500/10 border border-amber-500/40 rounded-lg text-xs text-amber-300">
+                    <strong>Already Anchored On-Chain:</strong> This exact file's SHA-256 fingerprint is already registered on Gno.land. To issue a new bilateral invoice with recipient terms, upload a new or modified document.
+                </div>
             </div>
 
             <!-- Target Realm Info -->
@@ -125,10 +128,10 @@
                     <span>Sign & Anchor with Adena Wallet</span>
                 </button>
 
-                <!-- Standard / Server Mode Submit -->
+                <!-- Local Draft Mode Submit -->
                 <button type="submit" id="standard-submit-btn" 
-                        class="w-full py-2.5 px-4 rounded-xl bg-surface hover:bg-elevated text-zinc-300 hover:text-white font-medium text-xs transition border border-white/[0.08]">
-                    Register in Vault (Simulated / Standard Mode)
+                        class="w-full py-2.5 px-4 rounded-xl bg-surface hover:bg-elevated text-zinc-400 hover:text-white font-medium text-xs transition border border-white/[0.08]">
+                    Save as Local Draft Only (Not Anchored On-Chain)
                 </button>
             </div>
         </form>
@@ -147,6 +150,24 @@
 
     let currentFingerprint = '';
     let currentFile = null;
+    let alreadyOnChain = false;
+
+    async function checkHashOnChain(hashHex) {
+        alreadyOnChain = false;
+        const warnEl = document.getElementById('already-onchain-warning');
+        if (warnEl) warnEl.classList.add('hidden');
+        if (!hashHex || hashHex.length !== 64) return;
+        try {
+            const res = await fetch('/api/check-hash/?hash=' + encodeURIComponent(hashHex));
+            const data = await res.json();
+            if (data && data.exists_onchain) {
+                alreadyOnChain = true;
+                if (warnEl) warnEl.classList.remove('hidden');
+            }
+        } catch (e) {
+            console.debug('Hash pre-check skipped:', e);
+        }
+    }
 
     dropzone.addEventListener('click', () => fileInput.click());
 
@@ -191,6 +212,7 @@
             const nameInput = document.querySelector('input[name="document_name"]');
             if (fpInput) fpInput.value = qHash;
             if (nameInput) nameInput.value = cleanName;
+            checkHashOnChain(qHash);
         }
     });
 
@@ -215,11 +237,16 @@
         if (nameInput) nameInput.value = file.name;
 
         showToast("Computed SHA-256 fingerprint!");
+        checkHashOnChain(hashHex);
     }
 
     async function submitWithAdena() {
         if (!currentFingerprint) {
             alert("Please select or drop a document first.");
+            return;
+        }
+        if (alreadyOnChain) {
+            alert("This exact file's SHA-256 fingerprint is already registered on Gno.land. Upload a new or modified file to issue a new invoice with recipient terms.");
             return;
         }
 

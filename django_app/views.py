@@ -3,6 +3,7 @@ Invoice Fingerprint Vault — Views & Controllers
 Production-grade proof-of-existence controller implementation for Gno.land integration.
 """
 
+import base64
 import hashlib
 import html
 import json
@@ -33,6 +34,25 @@ HEX_SHA256_RE = re.compile(r"^[a-fA-F0-9]{64}$")
 GNO_ADDRESS_RE = re.compile(r"^g1[a-z0-9]{36,58}$")
 ALLOWED_EXTENSIONS = {"pdf", "png", "jpg", "jpeg", "txt"}
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
+
+
+def _build_gnoscan_link(tx_hash: str) -> str:
+    """Builds a valid GnoScan transaction URL from hex or base64 tx hash; returns '' if unanchored."""
+    clean = (tx_hash or "").strip()
+    if not clean:
+        return ""
+    if clean.startswith("0x") or clean.startswith("0X"):
+        clean = clean[2:]
+    if not re.match(r"^[a-fA-F0-9]{64}$", clean):
+        try:
+            decoded = base64.b64decode(clean, validate=True)
+            if len(decoded) == 32:
+                clean = decoded.hex()
+            else:
+                return ""
+        except Exception:
+            return ""
+    return f"{settings.GNOSCAN_BASE_URL}/transactions/details?chainId={settings.GNO_CHAIN_ID}&txhash={clean.lower()}"
 
 
 SAMPLE_INVOICES = [
@@ -230,9 +250,8 @@ def upload_view(request: HttpRequest) -> HttpResponse:
             tx_hash = raw_tx.strip()
             fingerprint = form.compute_sha256()
 
-            gnoscan_link = f"{settings.GNOSCAN_BASE_URL}/realms/{settings.GNO_REALM_PATH}"
-            if tx_hash:
-                gnoscan_link = f"{settings.GNOSCAN_BASE_URL}/transactions/{tx_hash}"
+            gnoscan_link = _build_gnoscan_link(tx_hash)
+            entry_status = "ISSUED" if tx_hash else "LOCAL_DRAFT"
 
             # Save or update off-chain vault record
             entry, created = InvoiceVaultEntry.objects.update_or_create(
@@ -243,7 +262,7 @@ def upload_view(request: HttpRequest) -> HttpResponse:
                     "submitter_address": submitter,
                     "recipient_address": recipient,
                     "amount_ugnot": amount_ugnot,
-                    "status": "ISSUED",
+                    "status": entry_status,
                     "tx_hash": tx_hash,
                     "gnoscan_link": gnoscan_link,
                 },
@@ -336,9 +355,7 @@ def certificate_download_view(request: HttpRequest, entry_id: int) -> HttpRespon
     entry = get_object_or_404(InvoiceVaultEntry, id=entry_id)
     wallet_target = entry.recipient_address or entry.submitter_address
     wallet_portal_url = (
-        f"{settings.GNOSCAN_BASE_URL}/realms/{settings.GNO_REALM_PATH}:u/{wallet_target}"
-        if wallet_target
-        else ""
+        f"{settings.GNOSCAN_BASE_URL}/realms/{settings.GNO_REALM_PATH}:u/{wallet_target}" if wallet_target else ""
     )
     cert_data = {
         "$schema": "https://gno.land/schema/proof-of-existence/v1",
@@ -533,6 +550,9 @@ def api_record_entry(request: HttpRequest) -> JsonResponse:
         if not HEX_SHA256_RE.match(fingerprint):
             return JsonResponse({"error": "Invalid SHA-256 fingerprint format"}, status=400)
 
+        if not tx_hash:
+            return JsonResponse({"error": "On-chain transaction hash is required"}, status=400)
+
         # Determine user identity
         active_user = request.user if request.user.is_authenticated else None
         if not active_user:
@@ -558,9 +578,7 @@ def api_record_entry(request: HttpRequest) -> JsonResponse:
         amount_ugnot = int(data.get("amount_ugnot") or 0)
         status = (data.get("status") or "ISSUED").strip().upper()
 
-        gnoscan_link = f"{settings.GNOSCAN_BASE_URL}/realms/{settings.GNO_REALM_PATH}"
-        if tx_hash:
-            gnoscan_link = f"{settings.GNOSCAN_BASE_URL}/transactions/{tx_hash}"
+        gnoscan_link = _build_gnoscan_link(tx_hash)
 
         entry, created = InvoiceVaultEntry.objects.update_or_create(
             user=active_user,
@@ -753,3 +771,38 @@ def logout_view(request: HttpRequest) -> HttpResponse:
     """Safe logout view supporting both GET and POST requests."""
     logout(request)
     return redirect("login")
+
+
+def api_check_hash(request: HttpRequest) -> JsonResponse:
+    """Checks if a 64-char SHA-256 fingerprint is already registered on Gno.land."""
+    fingerprint = (request.GET.get("hash") or "").strip().lower()
+    if not HEX_SHA256_RE.match(fingerprint):
+        return JsonResponse({"error": "Invalid SHA-256 fingerprint format"}, status=400)
+    onchain = verify_fingerprint_onchain(fingerprint)
+    return JsonResponse(
+        {
+            "fingerprint": fingerprint,
+            "exists_onchain": bool(onchain.get("verified")),
+            "details": onchain.get("details", ""),
+        }
+    )
+
+
+@csrf_exempt
+@login_required
+def api_delete_entry(request: HttpRequest) -> JsonResponse:
+    """Allows a user to remove a local draft / unanchored entry from their dashboard."""
+    if request.method != "POST":
+        return JsonResponse({"error": "HTTP POST required"}, status=405)
+    try:
+        data = json.loads(request.body.decode("utf-8"))
+        entry_id = int(data.get("id") or 0)
+        entry = InvoiceVaultEntry.objects.filter(id=entry_id, user=request.user).first()
+        if not entry:
+            return JsonResponse({"error": "Entry not found"}, status=404)
+        if entry.tx_hash and entry.status != "LOCAL_DRAFT":
+            return JsonResponse({"error": "Cannot delete an on-chain anchored record"}, status=400)
+        entry.delete()
+        return JsonResponse({"success": True})
+    except (ValueError, json.JSONDecodeError):
+        return JsonResponse({"error": "Invalid request payload"}, status=400)

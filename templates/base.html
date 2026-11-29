@@ -126,12 +126,26 @@
                 </a>
 
                 <!-- Adena Connect Button -->
+                {% with active_addr=request.session.connected_wallet|default:"" %}
+                {% if active_addr %}
+                <button type="button" onclick="connectAdenaWallet()" class="wallet-connect-btn inline-flex items-center px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-zinc-800 border border-emerald-500/40 text-emerald-400 transition shadow-sm active:scale-95">
+                    <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 mr-2"></span>
+                    <span>{{ active_addr|slice:":6" }}...{{ active_addr|slice:"-4:" }}</span>
+                </button>
+                {% elif user.is_authenticated and user.username|slice:":2" == "g1" %}
+                <button type="button" onclick="connectAdenaWallet()" class="wallet-connect-btn inline-flex items-center px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-zinc-800 border border-emerald-500/40 text-emerald-400 transition shadow-sm active:scale-95">
+                    <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 mr-2"></span>
+                    <span>{{ user.username|slice:":6" }}...{{ user.username|slice:"-4:" }}</span>
+                </button>
+                {% else %}
                 <button type="button" onclick="connectAdenaWallet()" class="wallet-connect-btn inline-flex items-center px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 hover:bg-amber-400 text-black transition shadow-sm shadow-amber-500/20 active:scale-95">
                     <svg class="w-3.5 h-3.5 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
                     </svg>
                     <span>Connect Adena</span>
                 </button>
+                {% endif %}
+                {% endwith %}
 
                 <!-- Auth State -->
                 {% if user.is_authenticated %}

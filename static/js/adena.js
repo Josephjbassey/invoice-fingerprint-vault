@@ -120,6 +120,33 @@ window.VaultWallet = {
         }
     },
 
+    _parseTxResult(txRes, fallbackError) {
+        if (!txRes) {
+            throw new Error(fallbackError || "No response from Adena wallet");
+        }
+        // Reject explicit Adena cancellation / failure payloads even if data is non-null
+        if (
+            txRes.status === 'failure' ||
+            txRes.status === 'error' ||
+            txRes.type === 'TRANSACTION_REJECTED' ||
+            (typeof txRes.code === 'number' && txRes.code !== 0)
+        ) {
+            throw new Error(txRes.message || txRes.type || fallbackError || "Transaction rejected by user");
+        }
+        if (txRes.status !== 'success' && txRes.code !== 0) {
+            throw new Error(txRes.message || fallbackError || "Transaction was not approved");
+        }
+        const txHash = (txRes.data && (txRes.data.hash || txRes.data.txhash)) || txRes.hash || '';
+        if (!txHash) {
+            throw new Error(fallbackError || "Transaction cancelled or no transaction hash returned");
+        }
+        return {
+            success: true,
+            txHash: txHash,
+            raw: txRes
+        };
+    },
+
     async signAndSubmitFingerprint(fingerprint, docName, realmPath, recipient = '', amountGnot = 0, dueDate = 0) {
         if (!this.isInstalled()) {
             throw new Error("Adena wallet not detected");
@@ -152,19 +179,10 @@ window.VaultWallet = {
             const txRes = await window.adena.DoContract({
                 messages: [message],
                 gasFee: 1000000,
-                gasWanted: 3000000,
+                gasWanted: 10000000,
                 memo: "Invoice anchoring on Gno.land protocol",
             });
-
-            if (txRes && (txRes.status === 'success' || txRes.code === 0 || txRes.data)) {
-                const txHash = txRes.data ? (txRes.data.hash || txRes.data.txhash) : (txRes.hash || '');
-                return {
-                    success: true,
-                    txHash: txHash,
-                    raw: txRes
-                };
-            }
-            throw new Error((txRes && (txRes.message || txRes.type)) || "Transaction rejected or simulation failed");
+            return this._parseTxResult(txRes, "Transaction rejected or simulation failed");
         } catch (err) {
             console.error("Adena transaction error:", err);
             throw err;
@@ -186,14 +204,10 @@ window.VaultWallet = {
         const txRes = await window.adena.DoContract({
             messages: [message],
             gasFee: 1000000,
-            gasWanted: 3000000,
+            gasWanted: 10000000,
             memo: "Accept invoice agreement on Gno.land",
         });
-        if (txRes && (txRes.status === 'success' || txRes.code === 0 || txRes.data)) {
-            const txHash = txRes.data ? (txRes.data.hash || txRes.data.txhash) : (txRes.hash || '');
-            return { success: true, txHash };
-        }
-        throw new Error((txRes && txRes.message) || "Accept transaction rejected");
+        return this._parseTxResult(txRes, "Accept transaction rejected");
     },
 
     async payInvoice(fingerprint, amountUgnot, realmPath) {
@@ -212,18 +226,16 @@ window.VaultWallet = {
         const txRes = await window.adena.DoContract({
             messages: [message],
             gasFee: 1000000,
-            gasWanted: 3000000,
+            gasWanted: 10000000,
             memo: `Settling invoice payment on Gno.land (${sendCoins})`,
         });
-        if (txRes && (txRes.status === 'success' || txRes.code === 0 || txRes.data)) {
-            const txHash = txRes.data ? (txRes.data.hash || txRes.data.txhash) : (txRes.hash || '');
-            return { success: true, txHash };
-        }
-        throw new Error((txRes && txRes.message) || "Payment transaction rejected");
+        return this._parseTxResult(txRes, "Payment transaction rejected");
     },
 
-    async voidInvoice(fingerprint, reason, realmPath) {
+    async voidInvoice(fingerprint, reasonOrRealmPath, maybeRealmPath) {
         if (!this.account) await this.connect();
+        const realmPath = maybeRealmPath || reasonOrRealmPath;
+        const reason = maybeRealmPath ? (reasonOrRealmPath || "cancelled by issuer") : "cancelled by issuer";
         const message = {
             type: "/vm.m_call",
             value: {
@@ -231,22 +243,32 @@ window.VaultWallet = {
                 pkg_path: realmPath,
                 func: "VoidInvoice",
                 send: "",
-                args: [fingerprint, reason || "cancelled by issuer"],
+                args: [fingerprint, reason],
             }
         };
         const txRes = await window.adena.DoContract({
             messages: [message],
             gasFee: 1000000,
-            gasWanted: 3000000,
+            gasWanted: 10000000,
             memo: "Voiding invoice on Gno.land",
         });
-        if (txRes && (txRes.status === 'success' || txRes.code === 0 || txRes.data)) {
-            const txHash = txRes.data ? (txRes.data.hash || txRes.data.txhash) : (txRes.hash || '');
-            return { success: true, txHash };
-        }
-        throw new Error((txRes && txRes.message) || "Void transaction rejected");
+        return this._parseTxResult(txRes, "Void transaction rejected");
     }
 };
+
+// Quietly restore connected Adena wallet state across page navigations
+document.addEventListener('DOMContentLoaded', () => {
+    if (window.VaultWallet && window.VaultWallet.isInstalled()) {
+        window.adena.GetAccount().then(res => {
+            const addr = (res && res.data && res.data.address) || (res && res.address);
+            if (addr && addr.startsWith('g1')) {
+                window.VaultWallet.account = addr;
+                window.VaultWallet.updateUI();
+                window.VaultWallet.syncWalletSession(addr, false);
+            }
+        }).catch(() => {});
+    }
+});
 
 // Auto-check on page load
 document.addEventListener('DOMContentLoaded', () => {

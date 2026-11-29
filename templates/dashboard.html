@@ -189,6 +189,10 @@
                             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/30">
                                 DISPUTED
                             </span>
+                            {% elif entry.status == 'LOCAL_DRAFT' or not entry.tx_hash %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-800/80 text-zinc-300 border border-zinc-600/60" title="Saved locally only — not anchored on Gno.land">
+                                LOCAL DRAFT
+                            </span>
                             {% else %}
                             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/30">
                                 ISSUED
@@ -204,7 +208,13 @@
                         <!-- Actions & Verification -->
                         <td class="px-5 py-4 text-right">
                             <div class="flex items-center justify-end space-x-1.5 flex-wrap gap-y-1">
-                                <!-- Bilateral Agreement Actions -->
+                                {% if entry.status == 'LOCAL_DRAFT' or not entry.tx_hash %}
+                                <button type="button" onclick="handleDeleteDraft('{{ entry.id }}')"
+                                        class="px-2 py-1 rounded-lg text-[10px] font-medium text-zinc-400 hover:text-rose-400 bg-surface hover:bg-rose-500/10 border border-white/[0.08] transition" title="Remove unanchored local draft">
+                                    Remove
+                                </button>
+                                {% else %}
+                                <!-- Bilateral Agreement Actions (on-chain entries only) -->
                                 {% if entry.recipient_address and entry.status == 'ISSUED' %}
                                 <button type="button" onclick="handleAcceptInvoice('{{ entry.fingerprint }}')"
                                         class="px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-400 hover:bg-amber-300 text-zinc-950 transition shadow-sm">
@@ -224,6 +234,7 @@
                                         class="px-2 py-1 rounded-lg text-[10px] font-medium text-rose-400 hover:text-rose-300 bg-rose-500/10 border border-rose-500/20 transition" title="Void unaccepted invoice">
                                     Void
                                 </button>
+                                {% endif %}
                                 {% endif %}
 
                                 <!-- PDF Audit Certificate with Dynamic QR -->
@@ -410,11 +421,16 @@
         if (!confirm("Accept invoice terms on Gno.land? This binds your wallet to the commercial terms.")) return;
         const realmPath = "{{ realm_path }}";
         try {
+            if (!window.VaultWallet || !window.VaultWallet.isInstalled()) {
+                alert("Adena wallet extension is required to accept an invoice on-chain.");
+                return;
+            }
             showToast("Submitting acceptance transaction via Adena...");
-            let txHash = "";
-            if (window.VaultWallet && window.VaultWallet.isInstalled()) {
-                const res = await window.VaultWallet.acceptInvoice(fingerprint, realmPath);
-                txHash = res.txHash || "";
+            const res = await window.VaultWallet.acceptInvoice(fingerprint, realmPath);
+            const txHash = res.txHash || "";
+            if (!txHash) {
+                alert("Transaction was not confirmed on-chain.");
+                return;
             }
             const csrfToken = (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value || '';
             const resp = await fetch('/api/invoice-action/', {
@@ -438,11 +454,16 @@
         if (!confirm(`Confirm on-chain payment of ${(amountUgnot/1000000).toFixed(4)} GNOT to settle this invoice?`)) return;
         const realmPath = "{{ realm_path }}";
         try {
+            if (!window.VaultWallet || !window.VaultWallet.isInstalled()) {
+                alert("Adena wallet extension is required to pay an invoice on-chain.");
+                return;
+            }
             showToast("Submitting GNOT settlement payment via Adena...");
-            let txHash = "";
-            if (window.VaultWallet && window.VaultWallet.isInstalled()) {
-                const res = await window.VaultWallet.payInvoice(fingerprint, amountUgnot, realmPath);
-                txHash = res.txHash || "";
+            const res = await window.VaultWallet.payInvoice(fingerprint, amountUgnot, realmPath);
+            const txHash = res.txHash || "";
+            if (!txHash) {
+                alert("Transaction was not confirmed on-chain.");
+                return;
             }
             const csrfToken = (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value || '';
             const resp = await fetch('/api/invoice-action/', {
@@ -466,11 +487,16 @@
         if (!confirm("Are you sure you want to void this invoice? This marks the agreement as voided on-chain.")) return;
         const realmPath = "{{ realm_path }}";
         try {
+            if (!window.VaultWallet || !window.VaultWallet.isInstalled()) {
+                alert("Adena wallet extension is required to void an invoice on-chain.");
+                return;
+            }
             showToast("Submitting void transaction via Adena...");
-            let txHash = "";
-            if (window.VaultWallet && window.VaultWallet.isInstalled()) {
-                const res = await window.VaultWallet.voidInvoice(fingerprint, realmPath);
-                txHash = res.txHash || "";
+            const res = await window.VaultWallet.voidInvoice(fingerprint, 'cancelled by issuer', realmPath);
+            const txHash = res.txHash || "";
+            if (!txHash) {
+                alert("Transaction was not confirmed on-chain.");
+                return;
             }
             const csrfToken = (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value || '';
             const resp = await fetch('/api/invoice-action/', {
@@ -487,6 +513,27 @@
             }
         } catch (err) {
             alert("Error voiding invoice: " + (err.message || err));
+        }
+    }
+
+    async function handleDeleteDraft(entryId) {
+        if (!confirm("Remove this unanchored local draft from your dashboard?")) return;
+        try {
+            const csrfToken = (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value || '';
+            const resp = await fetch('/api/delete-entry/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+                body: JSON.stringify({ id: Number(entryId) })
+            });
+            const data = await resp.json();
+            if (data.success) {
+                showToast("Local draft removed.");
+                setTimeout(() => window.location.reload(), 600);
+            } else {
+                alert(data.error || "Failed to remove local draft.");
+            }
+        } catch (err) {
+            alert("Error removing draft: " + (err.message || err));
         }
     }
 </script>

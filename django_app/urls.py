@@ -22,4 +22,6 @@ urlpatterns = [
     path("api/hash/", views.api_compute_hash, name="api_compute_hash"),
     path("api/record/", views.api_record_entry, name="api_record_entry"),
     path("api/invoice-action/", views.api_invoice_action, name="api_invoice_action"),
+    path("api/check-hash/", views.api_check_hash, name="api_check_hash"),
+    path("api/delete-entry/", views.api_delete_entry, name="api_delete_entry"),
 ]
