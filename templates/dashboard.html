@@ -73,11 +73,30 @@
         </div>
     </div>
 
-    <!-- Entries Table -->
+    <!-- Entries Table Container -->
     <div class="glass-card rounded-2xl border border-white/[0.08] overflow-hidden shadow-2xl">
-        <div class="p-5 border-b border-white/[0.08] flex justify-between items-center">
-            <h2 class="text-sm font-semibold text-white uppercase tracking-wider">Registered Documents & Proofs</h2>
-            <span class="text-xs font-mono text-zinc-500">{{ entries|length }} total records</span>
+        <!-- Tab Navigation & Header -->
+        <div class="p-5 border-b border-white/[0.08] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-black/20">
+            <div>
+                <h2 class="text-sm font-semibold text-white uppercase tracking-wider">Registered Documents & Commercial Invoices</h2>
+                <p class="text-xs text-zinc-400 mt-0.5">Bilateral lifecycle tracked on Gno.land AVL trees</p>
+            </div>
+            
+            <!-- Tabs -->
+            <div class="flex items-center space-x-1.5 p-1 bg-surface border border-white/[0.08] rounded-xl text-xs">
+                <a href="?tab=all{% if connected_wallet %}&wallet={{ connected_wallet }}{% endif %}" 
+                   class="px-3 py-1.5 rounded-lg font-medium transition {% if active_tab == 'all' %}bg-amber-400 text-zinc-950 font-bold{% else %}text-zinc-400 hover:text-white{% endif %}">
+                    All Proofs ({{ total_count }})
+                </a>
+                <a href="?tab=issued{% if connected_wallet %}&wallet={{ connected_wallet }}{% endif %}" 
+                   class="px-3 py-1.5 rounded-lg font-medium transition {% if active_tab == 'issued' %}bg-amber-400 text-zinc-950 font-bold{% else %}text-zinc-400 hover:text-white{% endif %}">
+                    Issued ({{ issued_entries|length }})
+                </a>
+                <a href="?tab=received{% if connected_wallet %}&wallet={{ connected_wallet }}{% endif %}" 
+                   class="px-3 py-1.5 rounded-lg font-medium transition {% if active_tab == 'received' %}bg-amber-400 text-zinc-950 font-bold{% else %}text-zinc-400 hover:text-white{% endif %}">
+                    Received ({{ received_entries|length }})
+                </a>
+            </div>
         </div>
 
         {% if entries %}
@@ -85,63 +104,156 @@
             <table class="w-full text-left text-xs text-zinc-300">
                 <thead class="text-[11px] text-zinc-400 uppercase bg-black/40 border-b border-white/[0.08]">
                     <tr>
-                        <th class="px-6 py-4 font-semibold tracking-wider">Document Name</th>
-                        <th class="px-6 py-4 font-semibold tracking-wider">SHA-256 Fingerprint</th>
-                        <th class="px-6 py-4 font-semibold tracking-wider">Signing Wallet</th>
-                        <th class="px-6 py-4 font-semibold tracking-wider">Timestamp</th>
-                        <th class="px-6 py-4 font-semibold tracking-wider text-right">Verification & Proof</th>
+                        <th class="px-5 py-3.5 font-semibold tracking-wider">Document & Terms</th>
+                        <th class="px-5 py-3.5 font-semibold tracking-wider">SHA-256 Fingerprint</th>
+                        <th class="px-5 py-3.5 font-semibold tracking-wider">Counterparty</th>
+                        <th class="px-5 py-3.5 font-semibold tracking-wider">Status</th>
+                        <th class="px-5 py-3.5 font-semibold tracking-wider">Date</th>
+                        <th class="px-5 py-3.5 font-semibold tracking-wider text-right">Verification & Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-white/[0.06]">
                     {% for entry in entries %}
                     <tr class="hover:bg-white/[0.02] transition">
-                        <td class="px-6 py-4 font-medium text-white flex items-center space-x-2">
-                            <div class="w-7 h-7 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
-                                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                                </svg>
-                            </div>
-                            <span class="truncate max-w-[200px]" title="{{ entry.document_name }}">{{ entry.document_name }}</span>
-                        </td>
-                        <td class="px-6 py-4 font-mono text-zinc-400">
-                            <div class="flex items-center space-x-2">
-                                <span title="{{ entry.fingerprint }}" class="text-amber-400">{{ entry.fingerprint|slice:":10" }}...{{ entry.fingerprint|slice:"-8:" }}</span>
-                                <button onclick="navigator.clipboard.writeText('{{ entry.fingerprint }}'); showToast('Hash copied to clipboard!');" 
-                                        class="text-zinc-500 hover:text-white transition" title="Copy full hash">
+                        <!-- Document & Terms -->
+                        <td class="px-5 py-4">
+                            <div class="flex items-start space-x-2.5">
+                                <div class="w-7 h-7 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0 mt-0.5">
                                     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                    </svg>
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="font-medium text-white truncate max-w-[180px]" title="{{ entry.document_name }}">
+                                        {{ entry.document_name }}
+                                    </div>
+                                    {% if entry.amount_ugnot > 0 %}
+                                    <div class="text-[11px] text-emerald-400 font-mono font-semibold">
+                                        {{ entry.amount_gnot_str }} GNOT
+                                    </div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </td>
+
+                        <!-- Fingerprint -->
+                        <td class="px-5 py-4 font-mono text-zinc-400">
+                            <div class="flex items-center space-x-1.5">
+                                <span title="{{ entry.fingerprint }}" class="text-amber-400">{{ entry.fingerprint|slice:":8" }}...{{ entry.fingerprint|slice:"-6:" }}</span>
+                                <button onclick="navigator.clipboard.writeText('{{ entry.fingerprint }}'); showToast('Hash copied!');" 
+                                        class="text-zinc-500 hover:text-white transition" title="Copy full hash">
+                                    <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
                                     </svg>
                                 </button>
                             </div>
                         </td>
-                        <td class="px-6 py-4 font-mono text-zinc-400">
-                            {% if entry.submitter_address %}
-                            <span title="{{ entry.submitter_address }}">{{ entry.submitter_address|slice:":8" }}...{{ entry.submitter_address|slice:"-6:" }}</span>
+
+                        <!-- Counterparty -->
+                        <td class="px-5 py-4 font-mono text-[11px] text-zinc-400">
+                            <div class="space-y-0.5">
+                                <div>
+                                    <span class="text-zinc-600 text-[10px] uppercase">By:</span>
+                                    {% if entry.submitter_address %}
+                                    <span title="{{ entry.submitter_address }}">{{ entry.submitter_address|slice:":6" }}...{{ entry.submitter_address|slice:"-4:" }}</span>
+                                    {% else %}
+                                    <span class="text-zinc-600">Simulated</span>
+                                    {% endif %}
+                                </div>
+                                {% if entry.recipient_address %}
+                                <div>
+                                    <span class="text-zinc-600 text-[10px] uppercase">To:</span>
+                                    <span class="text-zinc-300" title="{{ entry.recipient_address }}">{{ entry.recipient_address|slice:":6" }}...{{ entry.recipient_address|slice:"-4:" }}</span>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </td>
+
+                        <!-- Status Badge -->
+                        <td class="px-5 py-4">
+                            {% if entry.status == 'PAID' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1.5 animate-pulse"></span>
+                                PAID
+                            </span>
+                            {% elif entry.status == 'ACCEPTED' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/30">
+                                <span class="w-1.5 h-1.5 rounded-full bg-blue-400 mr-1.5"></span>
+                                ACCEPTED
+                            </span>
+                            {% elif entry.status == 'VOIDED' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-800 text-zinc-400 border border-zinc-700">
+                                VOIDED
+                            </span>
+                            {% elif entry.status == 'DISPUTED' %}
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/30">
+                                DISPUTED
+                            </span>
                             {% else %}
-                            <span class="text-zinc-600">Simulated</span>
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/30">
+                                ISSUED
+                            </span>
                             {% endif %}
                         </td>
-                        <td class="px-6 py-4 text-zinc-400">
-                            {{ entry.created_at|date:"M d, Y H:i" }} UTC
+
+                        <!-- Date -->
+                        <td class="px-5 py-4 text-zinc-400 text-[11px]">
+                            {{ entry.created_at|date:"M d, Y" }}
                         </td>
-                        <td class="px-6 py-4 text-right space-x-2">
-                            <a href="{% url 'certificate_download' entry.id %}" 
-                               class="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 transition" title="Download portable JSON proof receipt">
-                                <svg class="w-3 h-3 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                                </svg>
-                                Receipt
-                            </a>
-                            <a href="{% url 'verify' %}?hash={{ entry.fingerprint }}" 
-                               class="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-medium bg-surface hover:bg-elevated text-zinc-200 border border-white/[0.08] transition">
-                                Verify
-                            </a>
-                            {% if entry.gnoscan_link %}
-                            <a href="{{ entry.gnoscan_link }}" target="_blank" 
-                               class="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-mono text-zinc-400 hover:text-white bg-surface hover:bg-elevated border border-white/[0.08] transition">
-                                GnoScan &rarr;
-                            </a>
-                            {% endif %}
+
+                        <!-- Actions & Verification -->
+                        <td class="px-5 py-4 text-right">
+                            <div class="flex items-center justify-end space-x-1.5 flex-wrap gap-y-1">
+                                <!-- Bilateral Agreement Actions -->
+                                {% if entry.recipient_address and entry.status == 'ISSUED' %}
+                                <button type="button" onclick="handleAcceptInvoice('{{ entry.fingerprint }}')"
+                                        class="px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-400 hover:bg-amber-300 text-zinc-950 transition shadow-sm">
+                                    Accept Terms
+                                </button>
+                                {% endif %}
+
+                                {% if entry.recipient_address and entry.status == 'ACCEPTED' and entry.amount_ugnot > 0 %}
+                                <button type="button" onclick="handlePayInvoice('{{ entry.fingerprint }}', '{{ entry.amount_ugnot }}')"
+                                        class="px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-400 hover:bg-emerald-300 text-zinc-950 transition shadow-sm">
+                                    Pay {{ entry.amount_gnot_str }} GNOT
+                                </button>
+                                {% endif %}
+
+                                {% if entry.status == 'ISSUED' %}
+                                <button type="button" onclick="handleVoidInvoice('{{ entry.fingerprint }}')"
+                                        class="px-2 py-1 rounded-lg text-[10px] font-medium text-rose-400 hover:text-rose-300 bg-rose-500/10 border border-rose-500/20 transition" title="Void unaccepted invoice">
+                                    Void
+                                </button>
+                                {% endif %}
+
+                                <!-- PDF Audit Certificate with Dynamic QR -->
+                                <a href="{% url 'certificate_pdf' entry.id %}" target="_blank"
+                                   class="inline-flex items-center px-2 py-1 rounded-lg text-[10px] font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 transition" title="Download Official Cryptographic Audit Certificate (PDF with dynamic QR verification)">
+                                    <svg class="w-3 h-3 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                    </svg>
+                                    PDF Cert
+                                </a>
+
+                                <!-- JSON Receipt -->
+                                <a href="{% url 'certificate_download' entry.id %}" 
+                                   class="inline-flex items-center px-2 py-1 rounded-lg text-[10px] font-medium bg-surface hover:bg-elevated text-zinc-300 border border-white/[0.08] transition" title="Download JSON proof receipt">
+                                    JSON
+                                </a>
+
+                                <!-- Verify Portal -->
+                                <a href="{% url 'verify' %}?hash={{ entry.fingerprint }}" 
+                                   class="inline-flex items-center px-2 py-1 rounded-lg text-[10px] font-medium bg-surface hover:bg-elevated text-zinc-200 border border-white/[0.08] transition">
+                                    Verify
+                                </a>
+
+                                {% if entry.gnoscan_link %}
+                                <a href="{{ entry.gnoscan_link }}" target="_blank" 
+                                   class="inline-flex items-center px-1.5 py-1 rounded-lg text-[10px] font-mono text-zinc-400 hover:text-white bg-surface hover:bg-elevated border border-white/[0.08] transition">
+                                    &nearr;
+                                </a>
+                                {% endif %}
+                            </div>
                         </td>
                     </tr>
                     {% endfor %}
@@ -293,5 +405,89 @@
             }).catch(() => {});
         }
     });
+
+    async function handleAcceptInvoice(fingerprint) {
+        if (!confirm("Accept invoice terms on Gno.land? This binds your wallet to the commercial terms.")) return;
+        const realmPath = "{{ realm_path }}";
+        try {
+            showToast("Submitting acceptance transaction via Adena...");
+            let txHash = "";
+            if (window.VaultWallet && window.VaultWallet.isInstalled()) {
+                const res = await window.VaultWallet.acceptInvoice(fingerprint, realmPath);
+                txHash = res.txHash || "";
+            }
+            const csrfToken = (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value || '';
+            const resp = await fetch('/api/invoice-action/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+                body: JSON.stringify({ fingerprint, action: 'accept', tx_hash: txHash })
+            });
+            const data = await resp.json();
+            if (data.success) {
+                showToast("Invoice accepted on-chain!");
+                setTimeout(() => window.location.reload(), 1000);
+            } else {
+                alert(data.error || "Failed to record invoice acceptance.");
+            }
+        } catch (err) {
+            alert("Error accepting invoice: " + (err.message || err));
+        }
+    }
+
+    async function handlePayInvoice(fingerprint, amountUgnot) {
+        if (!confirm(`Confirm on-chain payment of ${(amountUgnot/1000000).toFixed(4)} GNOT to settle this invoice?`)) return;
+        const realmPath = "{{ realm_path }}";
+        try {
+            showToast("Submitting GNOT settlement payment via Adena...");
+            let txHash = "";
+            if (window.VaultWallet && window.VaultWallet.isInstalled()) {
+                const res = await window.VaultWallet.payInvoice(fingerprint, amountUgnot, realmPath);
+                txHash = res.txHash || "";
+            }
+            const csrfToken = (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value || '';
+            const resp = await fetch('/api/invoice-action/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+                body: JSON.stringify({ fingerprint, action: 'pay', tx_hash: txHash })
+            });
+            const data = await resp.json();
+            if (data.success) {
+                showToast("Invoice marked as PAID in GNOT!");
+                setTimeout(() => window.location.reload(), 1000);
+            } else {
+                alert(data.error || "Failed to record payment.");
+            }
+        } catch (err) {
+            alert("Error paying invoice: " + (err.message || err));
+        }
+    }
+
+    async function handleVoidInvoice(fingerprint) {
+        if (!confirm("Are you sure you want to void this invoice? This marks the agreement as voided on-chain.")) return;
+        const realmPath = "{{ realm_path }}";
+        try {
+            showToast("Submitting void transaction via Adena...");
+            let txHash = "";
+            if (window.VaultWallet && window.VaultWallet.isInstalled()) {
+                const res = await window.VaultWallet.voidInvoice(fingerprint, realmPath);
+                txHash = res.txHash || "";
+            }
+            const csrfToken = (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value || '';
+            const resp = await fetch('/api/invoice-action/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+                body: JSON.stringify({ fingerprint, action: 'void', tx_hash: txHash })
+            });
+            const data = await resp.json();
+            if (data.success) {
+                showToast("Invoice voided!");
+                setTimeout(() => window.location.reload(), 1000);
+            } else {
+                alert(data.error || "Failed to void invoice.");
+            }
+        } catch (err) {
+            alert("Error voiding invoice: " + (err.message || err));
+        }
+    }
 </script>
 {% endblock %}

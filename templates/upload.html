@@ -34,6 +34,9 @@
             {{ form.fingerprint }}
             {{ form.document_name }}
             {{ form.submitter_address }}
+            {{ form.recipient_address }}
+            {{ form.amount_gnot }}
+            {{ form.due_date }}
             {{ form.tx_hash }}
 
             <!-- Dropzone -->
@@ -76,6 +79,38 @@
                 <div class="text-right">
                     <span class="text-zinc-500 block text-[11px] uppercase tracking-wider">Network:</span>
                     <span class="font-mono font-semibold text-amber-400 text-xs">{{ chain_id|default:"onyx-1" }}</span>
+                </div>
+            </div>
+
+            <!-- Commercial Agreement & Payment Terms (Optional) -->
+            <div class="p-4 bg-[#0d0e11] border border-white/[0.08] rounded-xl space-y-3">
+                <div class="flex items-center justify-between cursor-pointer" onclick="toggleAgreementFields()">
+                    <span class="text-xs font-semibold text-amber-400 flex items-center space-x-1.5">
+                        <svg class="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        <span>Bilateral Commercial Terms & Settlement (Optional)</span>
+                    </span>
+                    <span id="agreement-chevron" class="text-xs text-zinc-400 font-mono">+ Add Terms</span>
+                </div>
+                <div id="agreement-fields" class="hidden space-y-3 pt-2 border-t border-white/[0.06]">
+                    <div>
+                        <label class="text-[11px] font-semibold text-zinc-400 block mb-1 uppercase tracking-wider">Client / Payer Gno Address</label>
+                        <input type="text" id="opt-recipient" placeholder="g1... (leave blank for public proof)" 
+                               class="w-full px-3 py-2 bg-black/40 border border-white/[0.08] rounded-lg text-xs font-mono text-zinc-200 focus:outline-none focus:border-amber-400">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="text-[11px] font-semibold text-zinc-400 block mb-1 uppercase tracking-wider">Settlement Amount (GNOT)</label>
+                            <input type="number" step="0.0001" id="opt-amount" placeholder="e.g. 15.00" 
+                                   class="w-full px-3 py-2 bg-black/40 border border-white/[0.08] rounded-lg text-xs font-mono text-zinc-200 focus:outline-none focus:border-amber-400">
+                        </div>
+                        <div>
+                            <label class="text-[11px] font-semibold text-zinc-400 block mb-1 uppercase tracking-wider">Due Date</label>
+                            <input type="date" id="opt-due-date" 
+                                   class="w-full px-3 py-2 bg-black/40 border border-white/[0.08] rounded-lg text-xs text-zinc-200 focus:outline-none focus:border-amber-400">
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -208,6 +243,8 @@
                     const nameInput = document.querySelector('input[name="document_name"]');
                     if (fpInput) fpInput.value = currentFingerprint;
                     if (nameInput) nameInput.value = currentFile ? currentFile.name : (fileNameEl.innerText || "document.pdf");
+                    const fileInput = document.getElementById('file-input');
+                    if (fileInput) fileInput.value = '';
                     document.getElementById('upload-form').submit();
                 }
                 adenaBtn.innerHTML = origText;
@@ -217,10 +254,19 @@
 
             const realmPath = "{{ realm_path }}";
             const docName = currentFile ? currentFile.name : (fileNameEl.innerText || "document.pdf");
+            const recipient = (document.getElementById('opt-recipient') || {}).value || '';
+            const amountGnot = (document.getElementById('opt-amount') || {}).value || '0';
+            const dueDateStr = (document.getElementById('opt-due-date') || {}).value || '';
+            const dueDateUnix = dueDateStr ? Math.floor(new Date(dueDateStr).getTime() / 1000) : 0;
+            const amountUgnot = Math.round(Number(amountGnot || 0) * 1000000);
+
             const txResult = await window.VaultWallet.signAndSubmitFingerprint(
                 currentFingerprint,
                 docName,
-                realmPath
+                realmPath,
+                recipient,
+                amountGnot,
+                dueDateUnix
             );
 
             // Populate hidden inputs
@@ -228,11 +274,15 @@
             const txInput = document.querySelector('input[name="tx_hash"]');
             const fpInput = document.querySelector('input[name="fingerprint"]');
             const nameInput = document.querySelector('input[name="document_name"]');
+            const recInput = document.querySelector('input[name="recipient_address"]');
+            const amtInput = document.querySelector('input[name="amount_gnot"]');
             
             if (subInput) subInput.value = window.VaultWallet.account || '';
             if (txInput) txInput.value = txResult.txHash || '';
             if (fpInput) fpInput.value = currentFingerprint;
             if (nameInput) nameInput.value = docName;
+            if (recInput) recInput.value = recipient;
+            if (amtInput) amtInput.value = amountGnot;
 
             showToast("Transaction signed! Anchoring to Gno.land...");
 
@@ -249,6 +299,9 @@
                         fingerprint: currentFingerprint,
                         document_name: docName,
                         submitter_address: window.VaultWallet.account || '',
+                        recipient_address: recipient,
+                        amount_ugnot: amountUgnot,
+                        status: 'ISSUED',
                         tx_hash: txResult.txHash || ''
                     })
                 });
@@ -262,6 +315,10 @@
                 console.warn("API record notice, falling back to form submit:", apiErr);
             }
 
+            // Ensure privacy: clear raw file input before submit so document bytes NEVER leave browser!
+            const fileInput = document.getElementById('file-input');
+            if (fileInput) fileInput.value = '';
+
             // Fallback: standard form submit
             document.getElementById('upload-form').submit();
 
@@ -272,5 +329,34 @@
             adenaBtn.disabled = false;
         }
     }
+
+    function toggleAgreementFields() {
+        const fields = document.getElementById('agreement-fields');
+        const chevron = document.getElementById('agreement-chevron');
+        if (!fields || !chevron) return;
+        if (fields.classList.contains('hidden')) {
+            fields.classList.remove('hidden');
+            chevron.innerText = '− Close Terms';
+        } else {
+            fields.classList.add('hidden');
+            chevron.innerText = '+ Add Terms';
+        }
+    }
+
+    document.getElementById('upload-form').addEventListener('submit', function(e) {
+        const optRec = document.getElementById('opt-recipient');
+        const optAmt = document.getElementById('opt-amount');
+        const optDue = document.getElementById('opt-due-date');
+        const recInput = document.querySelector('input[name="recipient_address"]');
+        const amtInput = document.querySelector('input[name="amount_gnot"]');
+        const dueInput = document.querySelector('input[name="due_date"]');
+        if (recInput && optRec) recInput.value = optRec.value.trim();
+        if (amtInput && optAmt) amtInput.value = optAmt.value.trim();
+        if (dueInput && optDue) dueInput.value = optDue.value.trim();
+
+        // Ensure privacy: clear raw file input before submit so document bytes NEVER leave browser!
+        const fileInput = document.getElementById('file-input');
+        if (fileInput) fileInput.value = '';
+    });
 </script>
 {% endblock %}

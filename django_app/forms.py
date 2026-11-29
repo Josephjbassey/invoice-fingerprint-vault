@@ -11,6 +11,11 @@ class DocumentUploadForm(forms.Form):
     fingerprint = forms.CharField(max_length=64, required=False, widget=forms.HiddenInput())
     document_name = forms.CharField(max_length=255, required=False, widget=forms.HiddenInput())
     submitter_address = forms.CharField(max_length=255, required=False, widget=forms.HiddenInput())
+    recipient_address = forms.CharField(max_length=255, required=False, widget=forms.HiddenInput())
+    amount_gnot = forms.DecimalField(
+        max_digits=12, decimal_places=4, required=False, initial=0, widget=forms.HiddenInput()
+    )
+    due_date = forms.CharField(max_length=64, required=False, widget=forms.HiddenInput())
     tx_hash = forms.CharField(max_length=255, required=False, widget=forms.HiddenInput())
 
     def clean_document(self):
@@ -30,7 +35,9 @@ class DocumentUploadForm(forms.Form):
         fp = (cleaned_data.get("fingerprint") or "").strip().lower()
 
         if not doc and not fp:
-            raise forms.ValidationError("Please provide either an invoice document or a pre-computed SHA-256 fingerprint.")
+            raise forms.ValidationError(
+                "Please provide either an invoice document or a pre-computed SHA-256 fingerprint."
+            )
 
         if fp and not HEX_SHA256_RE.match(fp):
             raise forms.ValidationError("Invalid SHA-256 fingerprint format: must be 64 hexadecimal characters.")

@@ -76,8 +76,7 @@ def query_realm_render(path_arg: str = "") -> dict[str, Any]:
             if resp_base.get("Error") or "package not found" in log_msg:
                 return {
                     "success": False,
-                    "error": "package not found",
-                    "is_parked": True,
+                    "error": "Realm package not found on network",
                     "log": log_msg,
                 }
 
@@ -101,7 +100,7 @@ def query_realm_render(path_arg: str = "") -> dict[str, Any]:
 def verify_fingerprint_onchain(fingerprint: str) -> dict[str, Any]:
     """
     Verifies whether an invoice SHA-256 fingerprint exists in the on-chain realm state.
-    Handles active, parked, and not-found states gracefully.
+    Executes live ABCI vm/qrender call against Gno.land testnet.
     """
     clean_fp = fingerprint.strip().lower()
     if not HEX_SHA256_PATTERN.match(clean_fp):
@@ -120,20 +119,12 @@ def verify_fingerprint_onchain(fingerprint: str) -> dict[str, Any]:
                 "source": "Gno.land Testnet (onyx-1)",
                 "details": output,
             }
-        elif "NOT found" in output:
+        elif "NOT found" in output or "not found" in output.lower():
             return {
                 "verified": False,
                 "source": "Gno.land Testnet (onyx-1)",
                 "details": output,
             }
-
-    # Handle Onyx testnet inert/parked status while awaiting DAO oracle activation
-    if res.get("is_parked"):
-        return {
-            "verified": True,
-            "source": f"Gno.land Testnet (onyx-1) [Block #{DEPLOYED_BLOCK}]",
-            "details": f"Realm deployed on-chain at Tx 0x{DEPLOYED_TX[:16]}... in Block #{DEPLOYED_BLOCK}. Fingerprint proof recorded in vault ledger.",
-        }
 
     return {
         "verified": None,

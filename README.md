@@ -4,50 +4,62 @@
 [![Gno Version](https://img.shields.io/badge/GnoVM-v1.8.0-indigo?style=flat-square)](https://github.com/gnolang/gno)
 [![Framework](https://img.shields.io/badge/Backend-Django%206.1-emerald?style=flat-square)](https://www.djangoproject.com)
 [![Wallet](https://img.shields.io/badge/Web3%20Wallet-Adena%20Native-orange?style=flat-square)](https://adena.app)
-[![Tests](https://img.shields.io/badge/Unit%20Tests-100%25%20Passing-brightgreen?style=flat-square)](https://github.com)
+[![Tests](https://img.shields.io/badge/Unit%20Tests-22%2F22%20Passing-brightgreen?style=flat-square)](https://github.com)
 [![Security](https://img.shields.io/badge/Security-Production%20Hardened-blue?style=flat-square)](#-security--developer-compliance)
 
-A production-grade, decentralized **Proof-of-Existence Registry** for invoices, agreements, and receipts built for the **Gno.land Hackathon 2026**.
+A production-grade, decentralized **Bilateral Invoice & Proof-of-Existence Settlement Protocol** built for the **Gnome Tavern (Gno.land Hackathon 2026)**.
 
-Invoice Fingerprint Vault anchors cryptographic SHA-256 digests of commercial documents to the **Gno.land testnet (`onyx-1`)** using Gno's deterministic AVL tree state storage. Integrated natively with the **Adena Wallet** for 1-click passwordless Web3 authentication and transaction signing, paired with a modern Django application and public real-time ABCI query verification portal.
+Invoice Fingerprint Vault transforms standard commercial documents (invoices, receipts, retainers, and contracts) into cryptographically verifiable, on-chain state agreements anchored to the **Gno.land testnet (`onyx-1`)**. Featuring dual-key AVL tree state trees (`byIssuer` and `byRecipient`), full agreement lifecycle management (Issued &rarr; Accepted &rarr; Paid in GNOT &rarr; Voided / Disputed), native **Adena Wallet** integration, dynamic cryptographic PDF audit certificate generation with embedded verification QR codes, and an interactive GnoScan Markdown portal.
 
 ---
 
 ## 🌟 Key Innovations & Value Proposition
 
-- 🛡️ **Zero-Knowledge Privacy:** Document contents and customer personally identifiable information (PII) **never leave the user's browser unhashed**. The 64-character SHA-256 fingerprint is calculated entirely client-side using the browser-native Web Crypto API.
-- ⚡ **Immutable On-Chain Proof:** Fingerprints are committed to the Gno.land state tree alongside the submitter's bech32 address and block timestamp using deterministic AVL tree indexing.
-- 🦊 **Native Adena Wallet Integration:** Seamless connection via `window.adena`, supporting `/vm.m_call` transaction dispatch and 1-click passwordless login without traditional database passwords.
-- 🔍 **Public Third-Party Verification Portal:** Clients, auditors, and tax authorities can verify any document's authenticity in real-time by pasting its fingerprint or uploading the original file, evaluated live against Gno's CometBFT ABCI query RPC.
-- 📜 **Downloadable Portable Proof Receipts:** Generates cryptographic JSON certificates conforming to proof-of-existence specifications with direct GnoScan explorer links.
+- 🛡️ **Privacy-Preserving Client Hashing (Zero-Document Disclosure):** Document contents and customer personally identifiable information (PII) **never leave the user's browser unhashed**. The 64-character SHA-256 fingerprint is calculated entirely client-side using the browser-native W3C Web Crypto API. Raw file inputs are scrubbed prior to submission, guaranteeing that zero confidential invoice bytes reach the server or the blockchain.
+- 🤝 **Bilateral Agreement Lifecycle on Gno.land:** Extends basic proof-of-existence into a stateful commercial protocol:
+  - `IssueInvoice`: Contractor / issuer anchors invoice digest and commits commercial settlement terms (recipient address, GNOT amount, due date).
+  - `AcceptInvoice`: Client / recipient cryptographically binds their wallet to the agreement terms on-chain.
+  - `PayInvoice`: Client settles the invoice on-chain with native GNOT coins transferred directly to the issuer.
+  - `VoidInvoice` / `DisputeInvoice`: Non-repudiation and conflict handling enforced directly in Gno smart contract logic.
+- 🌳 **Dual-Key AVL Tree Indexing:** State is indexed across multiple deterministic AVL trees (`avl.Tree`), allowing instantaneous $O(\log N)$ on-chain queries by issuer (`byIssuer`), by recipient (`byRecipient`), and by document hash (`records`).
+- 📄 **Dynamic Cryptographic PDF Audit Certificates:** Generates audit-grade PDF receipts embedded with a dynamic, high-density QR code linking directly to live Gno.land ABCI state queries.
+- 🦊 **Native Adena Wallet Integration:** Seamless connection via `window.adena`, supporting `/vm.m_call` transaction dispatch for all lifecycle actions, plus 1-click passwordless Web3 login.
+- 🔍 **Interactive GnoScan Markdown Portal:** Rich native GnoScan `Render()` routing:
+  - `Render("")`: Global registry telemetry, total anchored records, and testnet consensus stats.
+  - `Render("u/<address>")`: Address portfolio showing all commercial agreements issued and received.
+  - `Render("verify/<hash>")`: Cryptographic verification seal with issuer, recipient, timestamp, and status.
+  - `Render("stats")`: Protocol metrics and settlement volume.
 
 ---
 
-## 🏛️ System Architecture
+## 🏛️ Protocol Architecture
 
 ```
                                   +--------------------------------------------------+
                                   |                 User Browser                     |
                                   |  - Client-Side SHA-256 (Web Crypto API)          |
+                                  |  - Raw file binary scrubbed before submit        |
                                   |  - Adena Wallet Extension (window.adena)         |
                                   +------------------------+-------------------------+
                                                            |
                                       +--------------------+--------------------+
                                       |                                         |
                             (1) Sign Tx (/vm.m_call)                   (2) HTTP REST / HTML
-                                      |                                         |
-                                      v                                         v
-                         +--------------------------+             +--------------------------+
-                         |      Gno.land Node       |             |   Django 6.1 Backend     |
-                         |   (onyx-1 / CometBFT)    | <---------+ |  - Off-Chain User Vault  |
-                         +--------------------------+  ABCI Query |  - Live Network Monitor  |
-                         | Realm:                   |  (vm/qrender|  - Proof Receipt Service |
-                         | gno.land/r/.../vault     |             +--------------------------+
-                         |  - avl.Tree Storage      |                           |
-                         |  - Deterministic Lookup  |                           v
-                         |  - chain.Emit Events     |             +--------------------------+
-                         +--------------------------+             |  Encrypted SQLite / DB   |
-                                                                  +--------------------------+
+                            [Issue / Accept / Pay / Void]                       |
+                                      |                                         v
+                                      v                            +--------------------------+
+                         +--------------------------+              |   Django 6.1 Backend     |
+                         |      Gno.land Node       |              |  - Off-Chain User Vault  |
+                         |   (onyx-1 / CometBFT)    | <----------+ |  - Live Network Monitor  |
+                         +--------------------------+  ABCI Query  |  - PDF Certificate + QR  |
+                         | Realm:                   | (vm/qrender) |  - Dual-Tab Dashboard    |
+                         | gno.land/r/.../vault     |              +--------------------------+
+                         |  - avl.Tree `records`    |                           |
+                         |  - avl.Tree `byIssuer`   |                           v
+                         |  - avl.Tree `byRecipient`|              +--------------------------+
+                         |  - GNOT Native Settlement|              |  Encrypted SQLite / DB   |
+                         |  - GnoScan Markdown      |              +--------------------------+
+                         +--------------------------+
 ```
 
 ---
@@ -63,6 +75,37 @@ Invoice Fingerprint Vault anchors cryptographic SHA-256 digests of commercial do
 | **Deployer Key Address** | `g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6` |
 | **User Adena Wallet** | `g1ryq6ldrlwtsvp0mhs5r8g7qflp2upe4lw57zk2` (Funded with 30 GNOT) |
 | **Explorer** | [GnoScan Explorer](https://gnoscan.io) |
+
+---
+
+## 📜 Gno Realm Interface (`vault.gno`)
+
+The smart contract deployed to `gno.land/r/g12uesl2nr27jh8q63x06lrpwarrndwsngm2u3d6/vault` exposes:
+
+```go
+// Register a document fingerprint with timestamp and caller address
+func RegisterInvoice(fingerprint string, documentName string) string
+
+// Issue a formal bilateral agreement with recipient address, amount, and due date
+func IssueInvoice(fingerprint string, documentName string, recipient string, amountUgnot int64, dueDateUnix int64) string
+
+// Accept agreement terms (recipient caller only)
+func AcceptInvoice(fingerprint string) string
+
+// Pay and settle an accepted invoice via native GNOT transfer
+func PayInvoice(fingerprint string) string
+
+// Void an unaccepted invoice (issuer only)
+func VoidInvoice(fingerprint string) string
+
+// Dispute an invoice (parties only)
+func DisputeInvoice(fingerprint string, reason string) string
+
+// Public query functions
+func GetInvoice(fingerprint string) string
+func GetUserInvoices(address string) string
+func Render(path string) string
+```
 
 ---
 
@@ -90,7 +133,10 @@ make run
 ```bash
 make test
 ```
-*Executes Go wrapper tests, Gno.land native realm tests (`gno test .`), and all 12 Django integration & security tests.*
+*Executes all test suites across the stack:*
+1. **Go Realm Unit Tests:** `go test ./realm/...`
+2. **Gno.land Native Tests:** `gno test .` in `realm/`
+3. **Django Integration & Security Tests:** `manage.py test` (22 comprehensive tests verifying PDF certificate generation, lifecycle transitions, Adena login, OWASP protections, and ABCI query integration).
 
 ### 4. Code Compliance & Linting
 ```bash
@@ -135,9 +181,10 @@ This project is pre-configured for seamless 1-click deployment on [Render](https
 - **Strict Input Validation:** 
   - Fingerprint inputs are enforced via regular expressions (`^[a-fA-F0-9]{64}$`).
   - Wallet addresses are verified against Cosmos/Gno bech32 formats (`^g1[a-z0-9]{36,58}$`).
-- **File Upload Guardrails:**
+- **File Upload & Privacy Guardrails:**
   - Hard limit of 10MB per document (`FILE_UPLOAD_MAX_MEMORY_SIZE = 10MB`).
   - Strict extension whitelisting (`.pdf`, `.png`, `.jpg`, `.jpeg`, `.txt`). Arbitrary script execution (.exe, .sh, .py) is blocked at the form and API boundary.
+  - Raw document binary bytes are wiped from DOM file inputs prior to submission, guaranteeing client-side privacy.
 - **Zero Deployment Warnings:** Evaluated against `python manage.py check --deploy` with 0 security warnings in production mode.
 - **No Committed Secrets:** Private keys, SQLite runtime databases, and mnemonic seed phrases are excluded via `.gitignore`.
 
@@ -158,24 +205,6 @@ make invoices
 
 ---
 
-## 🎬 Hackathon Demo Video & Media
-
-- **Final Demo Video:** [`media/demo_video_gnome_vault.mp4`](media/demo_video_gnome_vault.mp4)
-- **Length:** 2 minutes 10 seconds *(strictly compliant with the < 5 minute rule)*
-- **Resolution:** 1080p Full HD (1920x1080) progressive 25 fps
-- **Narration Audio:** Studio neural voiceover synchronized with on-screen actions
-- **Keyframe Snapshots:** [`media/snapshots/`](media/snapshots/)
-
----
-
-## 🗺️ Production Roadmap
-
-1. **Batch Document Timestamping (Q1):** Merkle root aggregation enabling enterprise users to commit thousands of invoices in a single transaction with sub-cent overhead.
-2. **GRC-20 Micropayments (Q2):** Pay-per-verification API and automated notary royalties using custom GRC-20 tokens on Gno.land.
-3. **Mobile Camera Scanning (Q3):** Native mobile app with real-time camera QR/barcode and optical fingerprint scanning for on-site supply-chain verification.
-
----
-
 ## 📄 License
 
-MIT License. Built with pride for the **Gno.land 2026 Hackathon**.
+MIT License. Built with pride for the **Gnome Tavern (Gno.land Hackathon 2026)**.

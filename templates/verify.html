@@ -146,36 +146,69 @@
 
             <!-- Off-chain database match card if found -->
             {% if result.local_entry %}
-            <div class="p-5 rounded-xl bg-surface border border-white/[0.08] space-y-3">
-                <div class="flex justify-between items-center">
-                    <span class="font-semibold text-white">Vault Index Registry</span>
-                    <a href="{% url 'certificate_download' result.local_entry.id %}" 
-                       class="text-xs text-amber-400 hover:text-amber-300 font-medium flex items-center gap-1">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-                        Download Certificate (JSON) &rarr;
-                    </a>
+            <div class="p-5 rounded-xl bg-surface border border-white/[0.08] space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-2 border-b border-white/[0.06] gap-2">
+                    <div class="flex items-center space-x-2">
+                        <span class="font-semibold text-white">Vault Index Registry</span>
+                        {% if result.local_entry.status == 'PAID' %}
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">PAID</span>
+                        {% elif result.local_entry.status == 'ACCEPTED' %}
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/30">ACCEPTED</span>
+                        {% elif result.local_entry.status == 'VOIDED' %}
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-800 text-zinc-400 border border-zinc-700">VOIDED</span>
+                        {% elif result.local_entry.status == 'DISPUTED' %}
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/30">DISPUTED</span>
+                        {% else %}
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/30">ISSUED</span>
+                        {% endif %}
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <a href="{% url 'certificate_pdf' result.local_entry.id %}" target="_blank"
+                           class="inline-flex items-center px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 transition">
+                            <svg class="w-3.5 h-3.5 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                            </svg>
+                            Download Audit Certificate (PDF)
+                        </a>
+                        <a href="{% url 'certificate_download' result.local_entry.id %}" 
+                           class="text-xs text-zinc-400 hover:text-white font-medium px-2.5 py-1 rounded-lg bg-surface hover:bg-elevated border border-white/[0.08] transition">
+                            JSON Receipt
+                        </a>
+                    </div>
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-zinc-300 pt-1">
+                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-zinc-300 pt-1">
                     <div>
                         <span class="text-zinc-500 block text-[11px] uppercase tracking-wider">Document Name:</span>
-                        <span class="font-medium text-white">{{ result.local_entry.document_name }}</span>
+                        <span class="font-medium text-white truncate block">{{ result.local_entry.document_name }}</span>
                     </div>
                     <div>
-                        <span class="text-zinc-500 block text-[11px] uppercase tracking-wider">Submitter Address:</span>
+                        <span class="text-zinc-500 block text-[11px] uppercase tracking-wider">Issuer Wallet:</span>
                         <span class="font-mono text-zinc-300 text-xs">{{ result.local_entry.submitter_address|default:"Demo Wallet" }}</span>
                     </div>
+                    {% if result.local_entry.recipient_address %}
+                    <div>
+                        <span class="text-zinc-500 block text-[11px] uppercase tracking-wider">Recipient Wallet:</span>
+                        <span class="font-mono text-amber-400 text-xs">{{ result.local_entry.recipient_address }}</span>
+                    </div>
+                    {% endif %}
+                    {% if result.local_entry.amount_ugnot > 0 %}
+                    <div>
+                        <span class="text-zinc-500 block text-[11px] uppercase tracking-wider">Settlement Amount:</span>
+                        <span class="font-mono text-emerald-400 text-xs font-semibold">{{ result.local_entry.amount_gnot_str }} GNOT</span>
+                    </div>
+                    {% endif %}
                     <div>
                         <span class="text-zinc-500 block text-[11px] uppercase tracking-wider">Anchored Timestamp:</span>
-                        <span>{{ result.local_entry.created_at|date:"Y-m-d H:i:s" }} UTC</span>
+                        <span class="text-xs">{{ result.local_entry.created_at|date:"Y-m-d H:i:s" }} UTC</span>
                     </div>
                     <div>
                         <span class="text-zinc-500 block text-[11px] uppercase tracking-wider">Explorer Record:</span>
                         {% if result.local_entry.gnoscan_link %}
-                        <a href="{{ result.local_entry.gnoscan_link }}" target="_blank" class="text-amber-400 hover:underline font-mono">
+                        <a href="{{ result.local_entry.gnoscan_link }}" target="_blank" class="text-amber-400 hover:underline font-mono text-xs">
                             View on GnoScan &rarr;
                         </a>
                         {% else %}
-                        <span class="text-zinc-600">N/A</span>
+                        <span class="text-zinc-600 text-xs">N/A</span>
                         {% endif %}
                     </div>
                 </div>

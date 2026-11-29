@@ -340,3 +340,116 @@ class InvoiceVaultSecurityAndIntegrationTests(TestCase):
         resp_terms = anon_client.get(reverse("terms"))
         self.assertEqual(resp_terms.status_code, 200)
         self.assertContains(resp_terms, "Proof-of-Existence Disclaimers")
+
+    # -------------------------------------------------------------
+    # 8. Dynamic QR PDF Certificate & Bilateral Lifecycle Tests
+    # -------------------------------------------------------------
+    def test_certificate_pdf_generation(self):
+        """Validates dynamic PDF audit certificate generation with embedded QR code."""
+        test_hash = "a" * 64
+        entry = InvoiceVaultEntry.objects.create(
+            user=self.user,
+            document_name="official_enterprise_invoice.pdf",
+            fingerprint=test_hash,
+            submitter_address="g1ryq6ldrlwtsvp0mhs5r8g7qflp2upe4lw57zk2",
+            recipient_address="g1w57zk2ryq6ldrlwtsvp0mhs5r8g7qflp2upe4l",
+            amount_ugnot=25000000,
+            status="ACCEPTED",
+            tx_hash="8891AF70E1FAE545BA99C37DCE627E0357B94415C2BC3B7CA349ADAFF4F487D3",
+        )
+        response = self.client.get(reverse("certificate_pdf", args=[entry.id]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertIn(f"proof-certificate-{test_hash[:12]}.pdf", response["Content-Disposition"])
+        # Verify PDF magic header
+        self.assertTrue(response.content.startswith(b"%PDF-"))
+        self.assertGreater(len(response.content), 1000)
+
+    def test_api_invoice_action_lifecycle(self):
+        """Validates state transitions: ISSUED -> ACCEPTED -> PAID."""
+        test_hash = "9" * 64
+        entry = InvoiceVaultEntry.objects.create(
+            user=self.user,
+            document_name="freelance_consulting.pdf",
+            fingerprint=test_hash,
+            submitter_address="g1ryq6ldrlwtsvp0mhs5r8g7qflp2upe4lw57zk2",
+            recipient_address="g1w57zk2ryq6ldrlwtsvp0mhs5r8g7qflp2upe4l",
+            amount_ugnot=10000000,
+            status="ISSUED",
+        )
+
+        # 1. Action: accept
+        resp_accept = self.client.post(
+            reverse("api_invoice_action"),
+            data={
+                "fingerprint": test_hash,
+                "action": "accept",
+                "tx_hash": "tx-accept-111",
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(resp_accept.status_code, 200)
+        entry.refresh_from_db()
+        self.assertEqual(entry.status, "ACCEPTED")
+        self.assertIsNotNone(entry.accepted_at)
+
+        # 2. Action: pay
+        resp_pay = self.client.post(
+            reverse("api_invoice_action"),
+            data={
+                "fingerprint": test_hash,
+                "action": "pay",
+                "tx_hash": "tx-pay-222",
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(resp_pay.status_code, 200)
+        entry.refresh_from_db()
+        self.assertEqual(entry.status, "PAID")
+        self.assertIsNotNone(entry.paid_at)
+        self.assertEqual(entry.paid_tx, "tx-pay-222")
+
+    def test_dashboard_tab_filtering(self):
+        """Ensures dashboard tabs separate issued vs received invoices."""
+        my_wallet = "g1ryq6ldrlwtsvp0mhs5r8g7qflp2upe4lw57zk2"
+        other_wallet = "g1other00000000000000000000000000000000"
+
+        # Create issued invoice
+        InvoiceVaultEntry.objects.create(
+            user=self.user,
+            document_name="issued_invoice.pdf",
+            fingerprint="1" * 64,
+            submitter_address=my_wallet,
+            recipient_address=other_wallet,
+            amount_ugnot=5000000,
+            status="ISSUED",
+        )
+
+        # Create received invoice
+        InvoiceVaultEntry.objects.create(
+            user=self.user,
+            document_name="received_invoice.pdf",
+            fingerprint="2" * 64,
+            submitter_address=other_wallet,
+            recipient_address=my_wallet,
+            amount_ugnot=8000000,
+            status="ISSUED",
+        )
+
+        # All records
+        resp_all = self.client.get(reverse("dashboard") + f"?wallet={my_wallet}&tab=all")
+        self.assertEqual(resp_all.status_code, 200)
+        self.assertContains(resp_all, "issued_invoice.pdf")
+        self.assertContains(resp_all, "received_invoice.pdf")
+
+        # Issued tab
+        resp_issued = self.client.get(reverse("dashboard") + f"?wallet={my_wallet}&tab=issued")
+        self.assertEqual(resp_issued.status_code, 200)
+        self.assertContains(resp_issued, "issued_invoice.pdf")
+        self.assertNotContains(resp_issued, "received_invoice.pdf")
+
+        # Received tab
+        resp_received = self.client.get(reverse("dashboard") + f"?wallet={my_wallet}&tab=received")
+        self.assertEqual(resp_received.status_code, 200)
+        self.assertContains(resp_received, "received_invoice.pdf")
+        self.assertNotContains(resp_received, "issued_invoice.pdf")

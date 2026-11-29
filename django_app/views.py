@@ -18,8 +18,10 @@ from django.contrib.auth.models import User
 from django.db.models import Q
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
+from .certificate import generate_audit_certificate_pdf
 from .forms import DocumentUploadForm, VerificationForm
 from .gno_rpc import get_rpc_status, verify_fingerprint_onchain
 from .models import InvoiceVaultEntry
@@ -131,29 +133,55 @@ def dashboard_view(request: HttpRequest) -> HttpResponse:
             user=request.user
         )
 
-    # Comprehensive query: match user OR matching submitter address
-    q = Q(user=request.user)
-    if wallet_addrs:
-        q |= Q(submitter_address__in=wallet_addrs)
+    active_tab = request.GET.get("tab", "all").strip().lower()
 
-    entries = InvoiceVaultEntry.objects.filter(q).distinct().order_by("-created_at")
+    if wallet_addrs:
+        issued_entries = (
+            InvoiceVaultEntry.objects.filter(
+                Q(submitter_address__in=wallet_addrs) | (Q(user=request.user) & ~Q(recipient_address__in=wallet_addrs))
+            )
+            .distinct()
+            .order_by("-created_at")
+        )
+        received_entries = InvoiceVaultEntry.objects.filter(recipient_address__in=wallet_addrs).order_by("-created_at")
+        all_entries = (
+            InvoiceVaultEntry.objects.filter(
+                Q(user=request.user) | Q(submitter_address__in=wallet_addrs) | Q(recipient_address__in=wallet_addrs)
+            )
+            .distinct()
+            .order_by("-created_at")
+        )
+    else:
+        issued_entries = InvoiceVaultEntry.objects.filter(user=request.user).order_by("-created_at")
+        received_entries = InvoiceVaultEntry.objects.none()
+        all_entries = issued_entries
+
+    if active_tab == "issued":
+        display_entries = issued_entries
+    elif active_tab == "received":
+        display_entries = received_entries
+    else:
+        display_entries = all_entries
+        active_tab = "all"
+
     rpc_status = get_rpc_status()
-    total_count = entries.count()
+    total_count = all_entries.count()
     active_wallet = (
-        session_wallet
-        or (request.user.username if request.user.username.startswith("g1") else "")
-        or param_wallet
+        session_wallet or (request.user.username if request.user.username.startswith("g1") else "") or param_wallet
     )
 
     return render(
         request,
         "dashboard.html",
         {
-            "entries": entries,
+            "entries": display_entries,
+            "issued_entries": issued_entries,
+            "received_entries": received_entries,
             "rpc_status": rpc_status,
             "total_count": total_count,
             "realm_path": settings.GNO_REALM_PATH,
             "connected_wallet": active_wallet,
+            "active_tab": active_tab,
         },
     )
 
@@ -173,6 +201,8 @@ def upload_view(request: HttpRequest) -> HttpResponse:
             doc = form.cleaned_data.get("document")
             raw_doc_name = form.cleaned_data.get("document_name") or ""
             raw_submitter = form.cleaned_data.get("submitter_address") or ""
+            raw_recipient = form.cleaned_data.get("recipient_address") or ""
+            raw_amount_gnot = form.cleaned_data.get("amount_gnot") or 0
             raw_tx = form.cleaned_data.get("tx_hash") or ""
 
             # Determine document name
@@ -193,8 +223,11 @@ def upload_view(request: HttpRequest) -> HttpResponse:
             if submitter.startswith("g1"):
                 request.session["connected_wallet"] = submitter
 
+            recipient = raw_recipient.strip()
+            amount_ugnot = int(float(raw_amount_gnot) * 1_000_000)
+
             # Sanitize tx hash
-            tx_hash = raw_tx.strip() or "8891AF70E1FAE545BA99C37DCE627E0357B94415C2BC3B7CA349ADAFF4F487D3"
+            tx_hash = raw_tx.strip()
             fingerprint = form.compute_sha256()
 
             gnoscan_link = f"{settings.GNOSCAN_BASE_URL}/realms/{settings.GNO_REALM_PATH}"
@@ -208,6 +241,9 @@ def upload_view(request: HttpRequest) -> HttpResponse:
                 defaults={
                     "document_name": safe_doc_name,
                     "submitter_address": submitter,
+                    "recipient_address": recipient,
+                    "amount_ugnot": amount_ugnot,
+                    "status": "ISSUED",
                     "tx_hash": tx_hash,
                     "gnoscan_link": gnoscan_link,
                 },
@@ -316,6 +352,21 @@ def certificate_download_view(request: HttpRequest, entry_id: int) -> HttpRespon
     # Sanitize fingerprint slice for safe Content-Disposition filename
     safe_prefix = re.sub(r"[^a-zA-Z0-9]", "", entry.fingerprint[:12])
     response["Content-Disposition"] = f'attachment; filename="proof-{safe_prefix}.json"'
+    return response
+
+
+def certificate_pdf_view(request: HttpRequest, entry_id: int) -> HttpResponse:
+    """
+    Exports a cryptographically verified PDF Certificate with embedded dynamic QR code verification.
+    """
+    entry = get_object_or_404(InvoiceVaultEntry, id=entry_id)
+    verification_url = request.build_absolute_uri(f"/verify/?hash={entry.fingerprint}")
+    gnoscan_url = entry.gnoscan_link or f"{settings.GNOSCAN_BASE_URL}/realms/{settings.GNO_REALM_PATH}"
+
+    pdf_bytes = generate_audit_certificate_pdf(entry, verification_url, gnoscan_url)
+    response = HttpResponse(pdf_bytes, content_type="application/pdf")
+    safe_prefix = re.sub(r"[^a-zA-Z0-9]", "", entry.fingerprint[:12])
+    response["Content-Disposition"] = f'attachment; filename="proof-certificate-{safe_prefix}.pdf"'
     return response
 
 
@@ -439,7 +490,7 @@ def api_record_entry(request: HttpRequest) -> JsonResponse:
         fingerprint = (data.get("fingerprint") or "").strip().lower()
         doc_name = (data.get("document_name") or "untitled-invoice").strip()
         submitter = (data.get("submitter_address") or "").strip()
-        tx_hash = (data.get("tx_hash") or "8891AF70E1FAE545BA99C37DCE627E0357B94415C2BC3B7CA349ADAFF4F487D3").strip()
+        tx_hash = (data.get("tx_hash") or "").strip()
 
         if not HEX_SHA256_RE.match(fingerprint):
             return JsonResponse({"error": "Invalid SHA-256 fingerprint format"}, status=400)
@@ -465,6 +516,10 @@ def api_record_entry(request: HttpRequest) -> JsonResponse:
         if safe_submitter.startswith("g1"):
             request.session["connected_wallet"] = safe_submitter
 
+        recipient = (data.get("recipient_address") or "").strip()
+        amount_ugnot = int(data.get("amount_ugnot") or 0)
+        status = (data.get("status") or "ISSUED").strip().upper()
+
         gnoscan_link = f"{settings.GNOSCAN_BASE_URL}/realms/{settings.GNO_REALM_PATH}"
         if tx_hash:
             gnoscan_link = f"{settings.GNOSCAN_BASE_URL}/transactions/{tx_hash}"
@@ -475,6 +530,9 @@ def api_record_entry(request: HttpRequest) -> JsonResponse:
             defaults={
                 "document_name": safe_doc_name,
                 "submitter_address": safe_submitter,
+                "recipient_address": recipient,
+                "amount_ugnot": amount_ugnot,
+                "status": status,
                 "tx_hash": tx_hash,
                 "gnoscan_link": gnoscan_link,
             },
@@ -486,6 +544,7 @@ def api_record_entry(request: HttpRequest) -> JsonResponse:
                 "id": entry.id,
                 "fingerprint": entry.fingerprint,
                 "document_name": entry.document_name,
+                "status": entry.status,
                 "gnoscan_link": entry.gnoscan_link,
             }
         )
@@ -494,6 +553,64 @@ def api_record_entry(request: HttpRequest) -> JsonResponse:
     except Exception:
         logger.exception("Error in api_record_entry")
         return JsonResponse({"error": "Failed to save vault record"}, status=500)
+
+
+@csrf_exempt
+def api_invoice_action(request: HttpRequest) -> JsonResponse:
+    """
+    Updates the on-chain agreement state after an action is confirmed via Adena wallet:
+    - accept: client acknowledges & accepts invoice terms
+    - pay: client settles invoice payment in GNOT
+    - void: issuer cancels invoice
+    - dispute: party flags invoice for arbitration
+    """
+    if request.method != "POST":
+        return JsonResponse({"error": "HTTP POST required"}, status=405)
+
+    try:
+        data = json.loads(request.body.decode("utf-8"))
+        fingerprint = (data.get("fingerprint") or "").strip().lower()
+        action = (data.get("action") or "").strip().lower()
+        tx_hash = (data.get("tx_hash") or "").strip()
+
+        if not HEX_SHA256_RE.match(fingerprint):
+            return JsonResponse({"error": "Invalid fingerprint format"}, status=400)
+
+        entry = InvoiceVaultEntry.objects.filter(fingerprint=fingerprint).first()
+        if not entry:
+            return JsonResponse({"error": "Invoice not found"}, status=404)
+
+        now = timezone.now()
+        if action == "accept":
+            entry.status = "ACCEPTED"
+            entry.accepted_at = now
+        elif action == "pay":
+            entry.status = "PAID"
+            entry.paid_at = now
+            if tx_hash:
+                entry.paid_tx = tx_hash
+        elif action == "void":
+            entry.status = "VOIDED"
+        elif action == "dispute":
+            entry.status = "DISPUTED"
+        else:
+            return JsonResponse({"error": f"Unknown action: {action}"}, status=400)
+
+        entry.save()
+        return JsonResponse(
+            {
+                "success": True,
+                "status": entry.status,
+                "fingerprint": entry.fingerprint,
+                "paid_at": entry.paid_at.isoformat() if entry.paid_at else None,
+                "accepted_at": entry.accepted_at.isoformat() if entry.accepted_at else None,
+            }
+        )
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Malformed JSON body"}, status=400)
+    except Exception:
+        logger.exception("Error in api_invoice_action")
+        return JsonResponse({"error": "Failed to process invoice action"}, status=500)
 
 
 @csrf_exempt
@@ -542,7 +659,7 @@ def api_sync_onchain(request: HttpRequest) -> JsonResponse:
             defaults={
                 "document_name": html.escape(doc_name)[:255],
                 "submitter_address": submitter,
-                "tx_hash": "8891AF70E1FAE545BA99C37DCE627E0357B94415C2BC3B7CA349ADAFF4F487D3",
+                "tx_hash": "",
                 "gnoscan_link": f"{settings.GNOSCAN_BASE_URL}/realms/{settings.GNO_REALM_PATH}",
             },
         )
